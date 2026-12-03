@@ -7,6 +7,9 @@
   :depends-on (#:lparallel
                #:cl-json
                #:trivial-timeout
+               :hunchentoot
+               :clack
+               :clack-handler-hunchentoot
                "agent-code/src/main")
   :description ""
   :in-order-to ((test-op (test-op "agent-code/tests"))))

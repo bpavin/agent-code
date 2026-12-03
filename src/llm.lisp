@@ -199,6 +199,8 @@ You must use loop_detection tool as notify the user."
             (setf result
                   (dex:post url
                             :insecure t
+                            :keep-alive nil
+                            :use-connection-pool nil
                             :headers `(("Content-type" . "application/json")
                                        ,(if (api-key this)
                                             `("Authorization" . ,(format nil "Bearer ~A" (api-key this)))))
