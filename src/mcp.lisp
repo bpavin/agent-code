@@ -38,14 +38,18 @@
    (expires-in)
    (scopes)))
 
- (defmethod initialize-instance :after ((this mcp) &rest args)
-   (setf (server-url this)
-         (subseq (url this) 0 (1+ (position #\/ (url this) :start (1+ (length "https://")))))))
+(defmethod initialize-instance :after ((this mcp) &rest args)
+  (setf (server-url this)
+        (subseq (url this) 0 (1+ (position #\/ (url this) :start (1+ (length "https://"))))))
+  (connect this))
 
 (defmethod connect ((this mcp))
-  (initialize this)
- ; (setf (tools this) (get-tools this))
-  )
+  (initialize this))
+
+(defmethod tools ((this mcp))
+  (unless (slot-value this 'tools)
+    (setf (tools this) (get-tools this)))
+  (slot-value this 'tools))
 
 (defmethod initialize ((this mcp))
   (log:info "Initializing connection to mcp server: ~A" (url this))
