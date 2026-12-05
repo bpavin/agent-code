@@ -136,6 +136,71 @@ html, body {
   padding: 4px 8px;
 }
 
+.message.condition {
+  align-self: flex-start;
+  background-color: #1e1e2e;
+  color: #6c7086;
+  font-size: 11px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 1px solid #313244;
+  font-family: 'Consolas', 'Courier New', monospace;
+  white-space: pre-wrap;
+  word-wrap: break-word;
+  max-width: 100%;
+  opacity: 0.85;
+  line-height: 1.4;
+}
+
+.message.condition.request {
+  border-color: #f9e2af;
+}
+
+.message.condition.response {
+  border-color: #89b4fa;
+}
+
+.message.condition.tool-call {
+  border-color: #94e2d5;
+}
+
+.message.condition.tool-response {
+  border-color: #a6e3a1;
+}
+
+.condition-details {
+  margin-top: 4px;
+}
+
+.condition-details summary {
+  cursor: pointer;
+  color: #6c7086;
+  font-size: 10px;
+  user-select: none;
+  padding: 1px 0;
+  display: inline-block;
+}
+
+.condition-details summary:hover {
+  color: #a6adc8;
+}
+
+.condition-details-content {
+  max-height: 200px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  word-wrap: break-word;
+  font-size: 10px;
+  color: #585b70;
+  background-color: #11111b;
+  border-radius: 4px;
+  padding: 6px;
+  margin-top: 4px;
+  border: 1px solid #313244;
+  font-family: 'Consolas', 'Courier New', monospace;
+  line-height: 1.3;
+}
+
 #input-area {
   flex-shrink: 0;
   display: flex;
@@ -220,76 +285,69 @@ html, body {
     background-color: #89b4fa;
   }
 }
-
-.message-details {
-  margin-top: 6px;
-  font-size: 12px;
-}
-
-.message-details summary {
-  cursor: pointer;
-  color: #6c7086;
-  font-size: 11px;
-  user-select: none;
-  padding: 2px 0;
-}
-
-.message-details summary:hover {
-  color: #a6adc8;
-}
-
-.message-details .details-content {
-  max-height: 300px;
-  overflow-y: auto;
-  white-space: pre-wrap;
-  word-wrap: break-word;
-  font-size: 12px;
-  color: #bac2de;
-  background-color: #1e1e2e;
-  border-radius: 6px;
-  padding: 8px;
-  margin-top: 4px;
-  border: 1px solid #313244;
-  font-family: 'Consolas', 'Courier New', monospace;
-}
 ")
-
-;; ---------------------------------------------------------------------------
-;; Helper: inject CSS into document head
-;; ---------------------------------------------------------------------------
 
 (defun inject-css (body)
   (let ((style-elem (clog:create-child (clog:head-element (html-document body)) "<style></style>")))
     (setf (inner-html style-elem) *chat-css*)))
 
 ;; ---------------------------------------------------------------------------
-;; Helper: add a message bubble
+;; Helper: escape HTML special characters
 ;; ---------------------------------------------------------------------------
 
-(defun add-message (text type &key metadata)
-  "Add a message bubble to the message area. TYPE is :user, :agent, or :system.
-METADATA is an optional plist with additional data (e.g., :total-tokens)."
+(defun escape-html (str)
+  "Escape HTML special characters in a string for safe display."
+  (if (not str)
+      ""
+      (with-output-to-string (out)
+        (loop for c across (princ-to-string str)
+              do (case c
+                   (#\& (write-string "&amp;" out))
+                   (#\< (write-string "&lt;" out))
+                   (#\> (write-string "&gt;" out))
+                   (#\" (write-string "&quot;" out))
+                   (t (write-char c out)))))))
+
+;; ---------------------------------------------------------------------------
+;; Helper: format a condition into HTML for real-time display
+;; ---------------------------------------------------------------------------
+
+(defun format-condition-short (c)
+  "Format a condition into HTML for real-time display.
+Returns an HTML string with optional collapsible details for tool args/results."
+  (cond
+    ((typep c 'conditions:llm-request)
+     (format nil "▶ Request [~A]" (conditions:model c)))
+    ((typep c 'conditions:llm-response)
+     (let ((tokens (conditions:total-tokens c)))
+       (if tokens
+           (format nil "◀ Response (~A tokens)" tokens)
+           "◀ Response")))
+    ((typep c 'conditions:tool-call)
+     (format nil "⚡ Tool: ~A<details class=\"condition-details\"><summary>⤷args</summary><div class=\"condition-details-content\">~A</div></details>"
+             (conditions:name c)
+             (escape-html (conditions:args c))))
+    ((typep c 'conditions:tool-response)
+     (format nil "✔ Tool: ~A<details class=\"condition-details\"><summary>⤷result</summary><div class=\"condition-details-content\">~A</div></details>"
+             (conditions:name c)
+             (escape-html (conditions:result c))))
+    (t
+     (format nil "● ~A" (conditions:text c)))))
+
+;; ---------------------------------------------------------------------------
+;; Helper: add a message bubble to the chat area
+;; ---------------------------------------------------------------------------
+
+(defun add-message (text type)
+  "Add a message bubble to the message area. TYPE is :user, :agent, :system, or :condition."
   (let* ((class (ecase type
                   (:user "message user")
                   (:agent "message agent")
-                  (:system "message system")))
+                  (:system "message system")
+                  (:condition "message condition")))
          (msg-div (clog:create-child *message-area* "<div></div>")))
     (setf (clog:css-class-name msg-div) class)
     (setf (clog:inner-html msg-div) text)
-    ;; Add collapsible metadata section if provided
-    (when metadata
-      (let ((details (clog:create-child msg-div "<details></details>")))
-        (setf (clog:css-class-name details) "message-details")
-        ;; Summary line showing token count
-        (clog:create-child details
-                           (format nil "<summary>Tokens: ~D</summary>"
-                                   (getf metadata :total-tokens)))
-        ;; Content div with full details
-        (let ((content-div (clog:create-child details "<div></div>")))
-          (setf (clog:css-class-name content-div) "details-content")
-          (setf (clog:inner-html content-div)
-                (format nil "Total tokens: ~D~%"
-                        (getf metadata :total-tokens))))))
     ;; Scroll to bottom
     (setf (clog:scroll-top *message-area*)
           (clog:scroll-height *message-area*))
@@ -341,26 +399,20 @@ METADATA is an optional plist with additional data (e.g., :total-tokens)."
               ;; Ensure LLM context is initialized
               (unless *ctx*
                 (agent-code:init))
-              ;; Call the agent – wrap with handler-bind to capture token data
-              (let ((total-tokens nil))
-                (handler-bind ((conditions:llm-response
-                                 (lambda (c)
-                                   (setf total-tokens (conditions:total-tokens c)))))
-                  (let ((response; (agent-code:ask text)
-                          "some response"
-                                  ))
-                    ;; Update UI back on the CLOG thread
-                    (hide-typing-indicator)
-                    (let ((metadata (if total-tokens
-                                        (list :total-tokens total-tokens))))
-                      (add-message response :agent :metadata metadata))
-                    ;; Re-enable input & button
-                    (clog:remove-attribute input-elem "disabled")
-                    ;; (let ((send-btn (clog:closest input-elem "[data-send-button]")))
-                    ;;   (when send-btn
-                    ;;     (setf (clog:attribute send-btn "disabled") nil)))
-                    (clog:focus input-elem))))
-                )
+              ;; Call the agent – wrap with handler-bind to display conditions in real-time
+              (handler-bind ((conditions:llm-condition
+                               (lambda (c)
+                                 (add-message (format-condition-short c) :condition))))
+                (let ((response (agent-code:ask text)))
+                  ;; Update UI back on the CLOG thread
+                  (hide-typing-indicator)
+                  (add-message response :agent)
+                  ;; Re-enable input & button
+                  (clog:remove-attribute input-elem "disabled")
+                  ;; (let ((send-btn (clog:closest input-elem "[data-send-button]")))
+                  ;;   (when send-btn
+                  ;;     (setf (clog:attribute send-btn "disabled") nil)))
+                  (clog:focus input-elem))))
          (error (e)
            ;; On error, show message and re-enable UI
            (clog:execute
