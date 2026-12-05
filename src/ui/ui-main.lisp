@@ -6,6 +6,7 @@
                 #:*ctx*
                 #:init
                 #:ask)
+  (:import-from :agent-code/src/conditions)
   (:import-from :bordeaux-threads
                 #:make-thread)
   (:export
@@ -210,7 +211,7 @@ html, body {
 .typing-indicator span:nth-child(3) { animation-delay:  0s;    }
 
 @keyframes typing-bounce {
-  0%, 80%, 100% {
+ 0%, 80%, 100% {
     transform: scale(0.6);
     background-color: #6c7086;
   }
@@ -218,6 +219,38 @@ html, body {
     transform: scale(1.0);
     background-color: #89b4fa;
   }
+}
+
+.message-details {
+  margin-top: 6px;
+  font-size: 12px;
+}
+
+.message-details summary {
+  cursor: pointer;
+  color: #6c7086;
+  font-size: 11px;
+  user-select: none;
+  padding: 2px 0;
+}
+
+.message-details summary:hover {
+  color: #a6adc8;
+}
+
+.message-details .details-content {
+  max-height: 300px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  word-wrap: break-word;
+  font-size: 12px;
+  color: #bac2de;
+  background-color: #1e1e2e;
+  border-radius: 6px;
+  padding: 8px;
+  margin-top: 4px;
+  border: 1px solid #313244;
+  font-family: 'Consolas', 'Courier New', monospace;
 }
 ")
 
@@ -233,8 +266,9 @@ html, body {
 ;; Helper: add a message bubble
 ;; ---------------------------------------------------------------------------
 
-(defun add-message (text type)
-  "Add a message bubble to the message area. TYPE is :user, :agent, or :system."
+(defun add-message (text type &key metadata)
+  "Add a message bubble to the message area. TYPE is :user, :agent, or :system.
+METADATA is an optional plist with additional data (e.g., :total-tokens)."
   (let* ((class (ecase type
                   (:user "message user")
                   (:agent "message agent")
@@ -242,6 +276,20 @@ html, body {
          (msg-div (clog:create-child *message-area* "<div></div>")))
     (setf (clog:css-class-name msg-div) class)
     (setf (clog:inner-html msg-div) text)
+    ;; Add collapsible metadata section if provided
+    (when metadata
+      (let ((details (clog:create-child msg-div "<details></details>")))
+        (setf (clog:css-class-name details) "message-details")
+        ;; Summary line showing token count
+        (clog:create-child details
+                           (format nil "<summary>Tokens: ~D</summary>"
+                                   (getf metadata :total-tokens)))
+        ;; Content div with full details
+        (let ((content-div (clog:create-child details "<div></div>")))
+          (setf (clog:css-class-name content-div) "details-content")
+          (setf (clog:inner-html content-div)
+                (format nil "Total tokens: ~D~%"
+                        (getf metadata :total-tokens))))))
     ;; Scroll to bottom
     (setf (clog:scroll-top *message-area*)
           (clog:scroll-height *message-area*))
@@ -293,20 +341,26 @@ html, body {
               ;; Ensure LLM context is initialized
               (unless *ctx*
                 (agent-code:init))
-              ;; Call the agent
-              (let ((response; (agent-code:ask text)
-                      "some response"
-                              ))
-                ;; Update UI back on the CLOG thread
-                (hide-typing-indicator)
-                (add-message response :agent)
-                ;; Re-enable input & button
-                (clog:remove-attribute input-elem "disabled")
-                ;; (let ((send-btn (clog:closest input-elem "[data-send-button]")))
-                ;;   (when send-btn
-                ;;     (setf (clog:attribute send-btn "disabled") nil)))
-                (clog:focus input-elem)
-                ))
+              ;; Call the agent – wrap with handler-bind to capture token data
+              (let ((total-tokens nil))
+                (handler-bind ((conditions:llm-response
+                                 (lambda (c)
+                                   (setf total-tokens (conditions:total-tokens c)))))
+                  (let ((response; (agent-code:ask text)
+                          "some response"
+                                  ))
+                    ;; Update UI back on the CLOG thread
+                    (hide-typing-indicator)
+                    (let ((metadata (if total-tokens
+                                        (list :total-tokens total-tokens))))
+                      (add-message response :agent :metadata metadata))
+                    ;; Re-enable input & button
+                    (clog:remove-attribute input-elem "disabled")
+                    ;; (let ((send-btn (clog:closest input-elem "[data-send-button]")))
+                    ;;   (when send-btn
+                    ;;     (setf (clog:attribute send-btn "disabled") nil)))
+                    (clog:focus input-elem))))
+                )
          (error (e)
            ;; On error, show message and re-enable UI
            (clog:execute
