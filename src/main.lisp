@@ -14,6 +14,7 @@
   (:export
    #:main
    #:ask
+   #:init
    #:initial-analysis
    #:ask-analysis
    #:ask-implement))
