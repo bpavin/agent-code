@@ -34,7 +34,7 @@
 (defclass llm ()
   ((host :initform "http://localhost:11434"
          :accessor host)
-   (model :initform "qwen3:8b"
+   (model :initform "gemma4:e2b"
           :accessor model)
    (weaker-model :initform nil
                  :accessor weaker-model
@@ -206,6 +206,8 @@ You must use loop_detection tool as notify the user."
                   (dex:post url
                             :insecure t
                             :keep-alive nil
+                            :read-timeout nil
+                            :connect-timeout nil
                             :use-connection-pool nil
                             :headers `(("Content-type" . "application/json")
                                        ,(if (api-key this)

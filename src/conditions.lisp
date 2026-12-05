@@ -33,9 +33,14 @@
    (model :initarg :model :reader model :initform nil)))
 
 (defmethod print-log ((this llm-request))
-  (log:info "~A [model=~A]"
-            (if (text this) (text this))
-            (model this)))
+  (if (log:trace)
+      (log:trace "~A [model=~A, request=~A]"
+                 (if (text this) (text this))
+                 (model this)
+                 (json this))
+      (log:info "~A [model=~A]"
+                (if (text this) (text this))
+                (model this))))
 
 (define-condition llm-response (llm-condition)
   ((json :initarg :json :reader json :initform nil)
