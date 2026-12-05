@@ -1,5 +1,6 @@
 (defpackage :agent-code/src/main
   (:use #:cl)
+  (:nicknames :agent-code)
   (:import-from :log4cl)
   (:import-from :dexador)
   (:import-from :rutils)
