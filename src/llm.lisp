@@ -27,7 +27,8 @@
    #:clear-history
    #:mode
    #:subagent-tool
-   #:create-subagent))
+   #:create-subagent
+   #:clone-llm))
 
 (in-package :agent-code/src/llm)
 
@@ -101,6 +102,22 @@ You must use loop_detection tool as notify the user."
           (mapcan (lambda (mcp)
                     (mcp:tools mcp))
                   (mcps this))))
+
+(defmethod clone-llm ((this llm))
+  "Create a new LLM instance with the same configuration as THIS but empty history."
+  (make-instance 'llm
+                 :host (host this)
+                 :model (model this)
+                 :weaker-model (weaker-model this)
+                 :api-key (api-key this)
+                 :tools-enabled-p (tools-enabled-p this)
+                 :mode (mode this)
+                 :project-path (project-path this)
+                 :project-summary (project-summary this)
+                 :api-provider (api-provider this)
+                 :mcps (mcps this)
+                 :tools (tools this)
+                 :deep-thinking-p (deep-thinking-p this)))
 
 (defmethod send-query ((this llm) persona query history)
   (handler-case

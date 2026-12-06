@@ -16,7 +16,9 @@
    #:generate-request-id
    #:create-message
    #:create-function-output
-   #:find-responses-by-request-id))
+   #:find-responses-by-request-id
+   #:find-history-upto
+   #:find-history-index))
 
 (in-package :agent-code/src/llm-response)
 
@@ -63,3 +65,23 @@
   (loop for response in history
         when (string= (request-id response) request-id)
         collect response))
+
+(defun find-history-upto (history request-id)
+  "Return history entries from the beginning up to (and including) the entry with given request-id.
+History is stored newest-first (LIFO), so we reverse to chronological order first."
+  (let ((result nil)
+        (found nil))
+    (dolist (entry (reverse history))  ;; chronological order
+      (push entry result)
+      (when (string= (request-id entry) request-id)
+        (setf found t)
+        (return)))
+    (if found
+        (nreverse result)
+        (error "find-history-upto: Request ID ~A not found in history" request-id))))
+
+(defun find-history-index (history request-id)
+  "Find the index (0-based from oldest) of the entry with given request-id."
+  (let ((chronological (reverse history)))
+    (position-if (lambda (r) (string= (request-id r) request-id))
+                 chronological)))
