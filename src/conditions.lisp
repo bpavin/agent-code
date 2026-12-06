@@ -4,6 +4,7 @@
   (:export
    #:llm-condition
    #:text
+#:request-id
    #:print-log
 
    #:llm-request
@@ -24,7 +25,8 @@
 (in-package :agent-code/src/conditions)
 
 (define-condition llm-condition ()
-  ((text :initarg :text :reader text :initform nil)))
+  ((text :initarg :text :reader text :initform nil)
+   (request-id :initarg :request-id :reader request-id :initform nil)))
 
 (defgeneric print-log (this))
 

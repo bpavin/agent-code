@@ -108,8 +108,7 @@
                                  :output-type "function_call"
                                  :call-id (format nil "call_~A" (serapeum:random-in-range 0 10000))
                                  :name (alexandria:assoc-value fn-info :name)
-                                 :arguments (decode-json (alexandria:assoc-value fn-info :arguments))
-                                 :request-id request-id)
+                                 :arguments (decode-json (alexandria:assoc-value fn-info :arguments)))
                   llm-responses)))
 
         (if (not tool-calls-p)
@@ -123,8 +122,7 @@
                                            :output-type "function_call"
                                            :call-id (format nil "call_~A" (serapeum:random-in-range 0 10000))
                                            :name (alexandria:assoc-value json-alist :name)
-                                           :arguments (alexandria:assoc-value json-alist :parameters)
-                                           :request-id request-id)
+                                           :arguments (alexandria:assoc-value json-alist :parameters))
                             llm-responses))))))
 
         (if (not (string-equal "" result))

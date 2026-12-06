@@ -43,7 +43,7 @@
           (get-universal-time)
           (serapeum:random-in-range 0 10000)))
 
-(defun create-message (role content &optional request-id)
+(defun create-message (role content request-id)
   (if (and role content (not (string-equal "" content)))
       (make-instance 'llm-response:llm-response
                      :output-type "message"
@@ -51,14 +51,15 @@
                      :text content
                      :request-id request-id)))
 
-(defun create-function-output (llm-response-function-call success result)
+(defun create-function-output (llm-response-function-call success result request-id)
   (make-instance 'llm-response:llm-response
                  :output-type "function_call_output"
                  :call-id (llm-response:call-id llm-response-function-call)
                  :name (llm-response:name llm-response-function-call)
                  :arguments (llm-response:arguments llm-response-function-call)
                  :status success
-                 :text result))
+                 :text result
+                 :request-id request-id))
 
 (defun find-responses-by-request-id (history request-id)
   "Find all llm-response objects in history with the given request-id."

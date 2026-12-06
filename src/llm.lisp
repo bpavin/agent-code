@@ -137,7 +137,7 @@ You must use loop_detection tool as notify the user."
         (add-history this (llm-response:create-message :user query request-id)))
 
     (handler-case
-        (let* ((api-response (send-request this persona query))
+        (let* ((api-response (send-request this persona query request-id))
                (api-response-alist (cl-json:decode-json-from-string api-response))
                (tokens (api-provider:get-tokens (api-provider this) api-response-alist)))
 
@@ -146,7 +146,8 @@ You must use loop_detection tool as notify the user."
                   :input-tokens (getf tokens :input-tokens)
                   :output-tokens (getf tokens :output-tokens)
                   :total-tokens (getf tokens :total-tokens)
-                  :cost (getf tokens :cost))
+                  :cost (getf tokens :cost)
+                  :request-id request-id)
 
           (let* ((previous-len (length (history this)))
                  (llm-responses (api-provider:handle-response (api-provider this) api-response-alist request-id)))
@@ -155,8 +156,7 @@ You must use loop_detection tool as notify the user."
                      (< (mod (+ previous-len (length llm-responses)) 50)
                         (mod previous-len 50)))
                 (detect-loop-in-conversation this))
-
-            (act-on-llm-response this persona llm-responses)))
+            (act-on-llm-response this persona llm-responses request-id)))
       (error (e)
         (send-query/internal this persona
                              (format nil "Response was invalid: ~A" e)
@@ -190,7 +190,7 @@ You must use loop_detection tool as notify the user."
                          (llm-response:text last-query)
                          (list (llm-response:create-message :assistant summarization)))))
 
-(defmethod send-request ((this llm) persona query)
+(defmethod send-request ((this llm) persona query request-id)
   (let* ((conversation (get-history this persona))
          (model (resolve-model this persona))
          (content (api-provider:create-request
@@ -199,6 +199,10 @@ You must use loop_detection tool as notify the user."
                    conversation
                    (if (tools-enabled-p this)
                        (get-all-tools this persona)))))
+
+    (signal 'conditions:llm-request
+            :text "LLM request" :model model :json content
+            :request-id request-id)
 
     (request-post this model content)))
 
@@ -213,9 +217,6 @@ You must use loop_detection tool as notify the user."
         (url (format nil "~A~A"
                      (host this)
                      (api-provider:url (api-provider this)))))
-
-    (signal 'conditions:llm-request
-            :text "LLM request" :model model :json content)
 
     (do ((retry t)
          (retry-count 0))
@@ -326,10 +327,9 @@ These are tool descriptions:~%~%~A"
              (tool:to-alist tool))
            (get-tools this persona))))
 
-(defmethod act-on-llm-response ((this llm) persona llm-responses)
-  "Convert raw LLM response to internal structures. Execute function calls if any."
-
-  (let ((funcalls-p nil))
+(defmethod act-on-llm-response ((this llm) persona llm-responses request-id)
+  (let ((funcalls-p nil)
+        (tool-request-id nil))
     (dolist (llm-response llm-responses)
       (cond ((or (string-equal "function_call" (llm-response:output-type llm-response))
                  (string-equal "function" (llm-response:output-type llm-response)))
@@ -337,11 +337,11 @@ These are tool descriptions:~%~%~A"
              (let (result (success "completed"))
 
                (handler-case
-                   (setf result
-                         (handle-function-call
-                          this persona
-                          (llm-response:name llm-response)
-                          (llm-response:arguments llm-response)))
+                   (multiple-value-setq (result tool-request-id)
+                     (handle-function-call
+                      this persona
+                      (llm-response:name llm-response)
+                      (llm-response:arguments llm-response)))
                  (error (e)
                    (log:warn "Tool call failed: [tool=~A, msg=~A]" (llm-response:name llm-response) e)
                    (setf result (format nil "~A" e)
@@ -350,27 +350,30 @@ These are tool descriptions:~%~%~A"
                (add-history this llm-response)
                (add-history this
                             (llm-response:create-function-output
-                             llm-response success result))))))
+                             llm-response success result tool-request-id))))))
 
     (dolist (llm-response llm-responses)
       (cond ((string-equal "message" (llm-response:output-type llm-response))
              (if (not funcalls-p)
                  (add-history this llm-response))
              (signal 'conditions:llm-response
-                     :text (llm-response:text llm-response)))))
+                     :text (llm-response:text llm-response)
+                     :request-id request-id))))
 
     (if funcalls-p
         (send-query/internal this persona nil nil)
         (llm-response:text (car (history this))))))
 
 (defmethod handle-function-call ((this llm) persona tool-name args)
-  (let ((tool-called-p nil))
+  (let ((tool-called-p nil)
+        (tool-request-id (llm-response:generate-request-id)))
     (dolist (tool (get-tools this persona))
       (when (string-equal tool-name (tool:name tool))
         (setf tool-called-p t)
 
         (signal 'conditions:tool-call
-                :text "Executing tool" :name tool-name :args args)
+                :text "Executing tool" :name tool-name :args args
+                :request-id tool-request-id)
 
         (cond (T
                (let ((tool-result (tool:tool-execute tool args :llm this)))
@@ -379,9 +382,11 @@ These are tool descriptions:~%~%~A"
 
                  (signal 'conditions:tool-response
                          :text "Tool executed successfully"
-                         :name tool-name :args args :result tool-result)
+                         :name tool-name :args args :result tool-result
+                         :request-id tool-request-id)
 
-                 (return-from handle-function-call tool-result))))))
+                 (return-from handle-function-call
+                   (values tool-result tool-request-id)))))))
 
     (if (null tool-called-p)
         (dolist (mcp (mcps this))
@@ -390,16 +395,19 @@ These are tool descriptions:~%~%~A"
               (setf tool-called-p t)
 
               (signal 'conditions:tool-call
-                      :text "Executing MCP tool" :name tool-name :args args)
+                      :text "Executing MCP tool" :name tool-name :args args
+                      :request-id tool-request-id)
 
               (cond (T
                      (let ((tool-result (mcp:tool-execute mcp mcp-tool args)))
 
                        (signal 'conditions:tool-response
                                :text "MCP tool executed successfully"
-                               :name tool-name :args args :result tool-result)
+                               :name tool-name :args args :result tool-result
+                               :request-id tool-request-id)
 
-                       (return-from handle-function-call tool-result))))))))
+                       (return-from handle-function-call
+                         (values tool-result tool-request-id)))))))))
 
     (when (null tool-called-p)
       (error "Tool was not found: ~A" tool-name))))
