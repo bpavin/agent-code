@@ -12,6 +12,7 @@
    #:input-tokens
    #:output-tokens
    #:total-tokens
+   #:cost
    #:model
 
    #:tool-call
@@ -48,7 +49,8 @@
   ((json :initarg :json :reader json :initform nil)
    (input-tokens :initarg :input-tokens :reader input-tokens :initform nil)
    (output-tokens :initarg :output-tokens :reader output-tokens :initform nil)
-   (total-tokens :initarg :total-tokens :reader total-tokens :initform nil)))
+   (total-tokens :initarg :total-tokens :reader total-tokens :initform nil)
+   (cost :initarg :cost :reader cost :initform nil)))
 
 (defmethod print-log ((this llm-response))
   (if (text this)

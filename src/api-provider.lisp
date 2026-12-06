@@ -83,7 +83,9 @@
      :output-tokens
      (alexandria:assoc-value usage-alist :output--tokens)
      :total-tokens
-     (alexandria:assoc-value usage-alist :total--tokens))))
+     (alexandria:assoc-value usage-alist :total--tokens)
+     :cost
+     (alexandria:assoc-value usage-alist :cost))))
 
 (defmethod handle-response ((this chat-completion-api-provider) api-response request-id)
   (let* ((api-alist (if (stringp api-response)
@@ -204,7 +206,9 @@
      :output-tokens
      (alexandria:assoc-value usage-alist :output--tokens)
      :total-tokens
-     (alexandria:assoc-value usage-alist :total--tokens))))
+     (alexandria:assoc-value usage-alist :total--tokens)
+     :cost
+     (alexandria:assoc-value usage-alist :cost))))
 
 (defmethod handle-response ((this responses-api-provider) api-response request-id)
   (let* ((api-alist (if (stringp api-response)

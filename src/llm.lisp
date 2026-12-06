@@ -128,7 +128,8 @@ You must use loop_detection tool as notify the user."
                   :text "LLM response" :json api-response
                   :input-tokens (getf tokens :input-tokens)
                   :output-tokens (getf tokens :output-tokens)
-                  :total-tokens (getf tokens :total-tokens))
+                  :total-tokens (getf tokens :total-tokens)
+                  :cost (getf tokens :cost))
 
           (let* ((previous-len (length (history this)))
                  (llm-responses (api-provider:handle-response (api-provider this) api-response-alist request-id)))
@@ -202,7 +203,7 @@ You must use loop_detection tool as notify the user."
     (do ((retry t)
          (retry-count 0))
         ((null retry)
-         result)
+         (serapeum:trim-whitespace result))
       (handler-case
           (trivial-timeout:with-timeout (timeout-seconds)
             (setf result
