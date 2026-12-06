@@ -9,6 +9,8 @@
    #:llm-request
    #:llm-response
    #:json
+   #:input-tokens
+   #:output-tokens
    #:total-tokens
    #:model
 
@@ -44,6 +46,8 @@
 
 (define-condition llm-response (llm-condition)
   ((json :initarg :json :reader json :initform nil)
+   (input-tokens :initarg :input-tokens :reader input-tokens :initform nil)
+   (output-tokens :initarg :output-tokens :reader output-tokens :initform nil)
    (total-tokens :initarg :total-tokens :reader total-tokens :initform nil)))
 
 (defmethod print-log ((this llm-response))

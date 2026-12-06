@@ -121,11 +121,14 @@ You must use loop_detection tool as notify the user."
 
     (handler-case
         (let* ((api-response (send-request this persona query))
-               (api-response-alist (cl-json:decode-json-from-string api-response)))
+               (api-response-alist (cl-json:decode-json-from-string api-response))
+               (tokens (api-provider:get-tokens (api-provider this) api-response-alist)))
 
           (signal 'conditions:llm-response
                   :text "LLM response" :json api-response
-                  :total-tokens (api-provider:get-total-tokens (api-provider this) api-response-alist))
+                  :input-tokens (getf tokens :input-tokens)
+                  :output-tokens (getf tokens :output-tokens)
+                  :total-tokens (getf tokens :total-tokens))
 
           (let* ((previous-len (length (history this)))
                  (llm-responses (api-provider:handle-response (api-provider this) api-response-alist request-id)))
@@ -226,7 +229,8 @@ You must use loop_detection tool as notify the user."
         (dex:http-request-bad-request (e)
           (setf retry nil)
           (log:warn "request: ~A~%response: ~A" content e)
-          (if (search "exceeds the context window limit" (dex:response-body e))
+          (if (and (search "exceeds" (dex:response-body e))
+                   (search "context" (dex:response-body e)))
               (error 'context-exceeded)
               (error e)))
         (error (e)

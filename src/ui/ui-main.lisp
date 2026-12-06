@@ -321,7 +321,10 @@ Returns an HTML string with optional collapsible details for tool args/results."
     ((typep c 'conditions:llm-response)
      (let ((tokens (conditions:total-tokens c)))
        (if tokens
-           (format nil "◀ Response (~A tokens)" tokens)
+           (format nil "◀ Response (in:~A out:~A total:~A tokens)"
+                   (conditions:input-tokens c)
+                   (conditions:output-tokens c)
+                   tokens)
            "◀ Response")))
     ((typep c 'conditions:tool-call)
      (format nil "⚡ Tool: ~A<details class=\"condition-details\"><summary>⤷args</summary><div class=\"condition-details-content\">~A</div></details>"
