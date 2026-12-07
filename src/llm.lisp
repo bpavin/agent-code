@@ -188,7 +188,7 @@ You must use loop_detection tool as notify the user."
     (send-query/internal llm
                          persona
                          (llm-response:text last-query)
-                         (list (llm-response:create-message :assistant summarization)))))
+                         (list (llm-response:create-message :assistant summarization nil)))))
 
 (defmethod send-request ((this llm) persona query request-id)
   (let* ((conversation (get-history this persona))
@@ -204,14 +204,14 @@ You must use loop_detection tool as notify the user."
             :text "LLM request" :model model :json content
             :request-id request-id)
 
-    (request-post this model content)))
+    (request-post this content)))
 
 (defmethod resolve-model ((this llm) persona)
   (if (persona:use-weaker-model-p persona)
       (or (weaker-model this) (model this))
       (model this)))
 
-(defun request-post (this model content)
+(defun request-post (this content)
   (let (result
         (timeout-seconds (* 3 60))
         (url (format nil "~A~A"
@@ -286,13 +286,15 @@ You must use loop_detection tool as notify the user."
         (push (api-provider:create-response
                (api-provider this)
                (llm-response:create-message
-                :assistant (format nil "Project directory is ~A" (project-path this))))
+                :assistant (format nil "Project directory is ~A" (project-path this))
+                nil))
               conversations))
     (if (project-summary this)
         (push (api-provider:create-response
                (api-provider this)
                (llm-response:create-message
-                :assistant (project-summary this)))
+                :assistant (project-summary this)
+                nil))
               conversations))
 
     (if (not (tools-enabled-p this))
@@ -303,7 +305,8 @@ You must use loop_detection tool as notify the user."
 Tool calls must be the only message, surrounded by JSON fences, but no other explanations.
 Tools must be called in this format: {\"type\":\"function\",\"name\":\"replace-with-tool-name\",\"parameters\": <replace with parameters>}.
 These are tool descriptions:~%~%~A"
-                                   (responses-tools-as-json this persona))))
+                                   (responses-tools-as-json this persona))
+                nil))
               conversations))
 
     (if (persona:user persona)
@@ -514,7 +517,7 @@ These are tool descriptions:~%~%~A"
           (gethash (sxhash (if name name (persona:before-in-chain persona)))
                    (llm:last-subagent-response llm))
         (if existsp
-            (list (llm-response:create-message :assistant i))))))
+            (list (llm-response:create-message :assistant i nil))))))
 
 (defun put-last-subagent-response (llm name response)
   (setf (gethash (sxhash name) (llm:last-subagent-response llm))
