@@ -4,6 +4,7 @@
   (:import-from :trivial-timeout)
   (:import-from :cl-ppcre)
   (:import-from :cl-json)
+  (:import-from :random-uuid)
   (:import-from :lparallel)
   (:import-from :defclass-std)
   (:import-from :agent-code/src/conditions)
@@ -67,11 +68,16 @@
                   :initarg :tools-history
                   :accessor tools-history
                   :documentation "Map of previous tool calls. Key is tool name+args used.")
+
    (deep-thinking-p :initform nil
                     :initarg :deep-thinking-p
                     :accessor deep-thinking-p)
    (shared-memory :initform nil
                   :accessor shared-memory)
+   (subagents-history :initform (make-hash-table :test #'equalp :synchronized t)
+                      :initarg :subagents-history
+                      :accessor subagents-history
+                      :documentation "Map of subagent history.")
    (last-subagent-response :initform (make-hash-table)
                            :accessor last-subagent-response)))
 
@@ -397,21 +403,27 @@ These are tool descriptions:~%~%~A"
                                                      (personas this)
                                                      :initial-value "")))))
           (:prompt . ((:type . :string)
-                      (:description . "Instructions for the subagent."))))))
+                      (:description . "Instructions for the subagent.")))
+          (:agent-id . ((:type . :string)
+                        (:description . "Id of existing subagent. Providing id will continue the conversation with subagent."))))))
 
 (defmethod tool:tool-execute ((tool subagent-tool) args &rest options)
   (if (null args)
       (error "No arguments specified."))
 
   (let* ((name (tool:aget args :name))
-         (prompt (tool:aget args :prompt)))
+         (prompt (tool:aget args :prompt))
+         (arg-agent-id (tool:aget args :agent-id))
+         (agent-id (or arg-agent-id
+                       (random-uuid:to-string (random-uuid:make-uuid)))))
     (if (null name)
         (error "Name not specified."))
     (if (null prompt)
         (error "Prompt not specified."))
 
     (destructuring-bind (&key (llm nil)) options
-      (let* ((persona
+      (let* ((final-response)
+             (persona
                (find-if (lambda (p) (string-equal name (persona:name p)))
                         (personas tool))))
 
@@ -431,17 +443,33 @@ These are tool descriptions:~%~%~A"
 
                    (put-last-subagent-response llm name response)
 
-                   response)))
+                   (setf final-response response))))
+
+              (arg-agent-id
+               (let* ((existing-subagent (gethash arg-agent-id (subagents-history llm)))
+                      (subagent (if existing-subagent
+                                    existing-subagent
+                                    (create-subagent llm persona)))
+                      (history (unless existing-subagent
+                                 (create-subagent-history llm persona)))
+                      (response (send-query subagent persona prompt history)))
+
+                 (put-last-subagent-response llm name response)
+
+                 (setf final-response response)))
 
               (t
                (let* ((subagent (create-subagent llm persona))
                       (history (create-subagent-history llm persona))
-                      (response (send-query subagent persona
-                                            prompt history)))
+                      (response (send-query subagent persona prompt history)))
 
                  (put-last-subagent-response llm name response)
 
-                 response)))))))
+                 (setf (gethash agent-id (subagents-history llm)) subagent)
+
+                 (setf final-response response))))
+
+        (format nil "agent-id: ~A~%agent-response: ~A" agent-id final-response)))))
 
 (defun create-subagent-history (llm persona)
   (append (get-last-subagent-response llm persona)

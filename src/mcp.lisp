@@ -146,9 +146,6 @@
       (multiple-value-bind (auth-server-host reg-endpoint code-challenge-method token-endpoint)
           (get-server-metadata raw-metadata-url)
 
-        (when (gethash auth-server-host *oauth-providers*)
-          (return (gethash auth-server-host *oauth-providers*)))
-
         (multiple-value-bind (verifier challenge) (generate-pkce)
 
           (let* ((client-info (register-client reg-endpoint))
