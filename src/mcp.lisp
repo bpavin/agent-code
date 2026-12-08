@@ -64,6 +64,9 @@
       (setf (session-id this) (gethash "mcp-session-id" headers)))))
 
 (defmethod get-tools ((this mcp))
+  (unless (session-id this)
+    (initialize this))
+
   (let* ((raw-alist (call-mcp this "tools/list"))
          (result-alist (alexandria:assoc-value raw-alist :result))
          (tools-alist (alexandria:assoc-value result-alist :tools))
