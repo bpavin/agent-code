@@ -74,15 +74,6 @@
       ;;                             (clog:prevent-default event)
       ;;                             (send-message-handler app)))))
 
-      ;; Global click delegation for fork buttons
-      (clog:set-on-click body
-                         (lambda (target)
-                           (when (and target
-                                      (string= (or (clog:attribute target "class") "") "fork-button"))
-                             (let ((request-id (clog:attribute target "data-request-id")))
-                               (when (and request-id (string/= request-id ""))
-                                 (handle-fork request-id))))))
-
       (setf *app* app)
       app)))
 
@@ -185,13 +176,8 @@
 
                 (let ((session-ctx (getf current-session :ctx)))
                   (handler-bind ((llm-condition
-                                  (lambda (c)
-                                    (let ((rid (ignore-errors (request-id c))))
-                                      (ui-components:add-message-bubble
-                                       chat
-                                       (format-condition-short c rid)
-                                       :condition
-                                       :request-id rid)))))
+                                  (lambda (condition)
+                                    (handle-llm-condition condition chat))))
                     (let ((response (ask text :ctx session-ctx)))
                       (ui-components:hide-typing chat)
                       (ui-components:add-message-bubble chat response :agent)
@@ -201,6 +187,23 @@
              (ui-components:add-message-bubble chat (format nil "Error: ~A" e) :system)
              (ui-components:enable-chat-input chat))))
        :name "chat-agent-ask"))))
+
+(defun handle-llm-condition (condition chat)
+  (let* ((request-id (ignore-errors (request-id condition)))
+         (bubble (ui-components:add-message-bubble
+                  chat
+                  (format-condition-short condition request-id)
+                  :condition))
+         (btn (clog:create-button bubble :content "Fork here" :class "fork-button")))
+    (setf (clog:attribute btn "data-request-id") (or request-id ""))
+    (clog:set-on-click
+     btn
+     (lambda (target)
+       (when (and target (string= (or (clog:attribute target "class") "") "fork-button"))
+         (let ((request-id (clog:attribute target "data-request-id")))
+           (when (and request-id (string/= request-id ""))
+             (handle-fork request-id))))))
+    ))
 
 ;; ─── Public API ──────────────────────────────────────────────────────────────────
 
