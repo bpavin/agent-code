@@ -51,6 +51,7 @@
                   :documentation "Map of previous tool calls. Key is tool name+args used.")
    (deep-thinking-p :std nil)
    (shared-memory :std nil)
+   (subagents-history :std (make-hash-table :synchronized t :test #'equalp))
    (last-subagent-response :std (make-hash-table))))
 
 (defparameter loop-detector-persona
