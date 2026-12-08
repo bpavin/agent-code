@@ -1,6 +1,7 @@
 (defpackage :agent-code/src/llm
   (:use :cl)
   (:nicknames :llm)
+  (:import-from :defclass-std)
   (:import-from :trivial-timeout)
   (:import-from :cl-ppcre)
   (:import-from :cl-json)
@@ -32,55 +33,25 @@
 
 (in-package :agent-code/src/llm)
 
-(defclass llm ()
-  ((host :initform "http://localhost:11434"
-         :accessor host)
-   (model :initform "gemma4:e2b"
-          :accessor model)
-   (weaker-model :initform nil
-                 :accessor weaker-model
+(defclass-std:defclass/std llm ()
+  ((host :std "http://localhost:11434")
+   (model :std "gemma4:e2b")
+   (weaker-model :std nil
                  :documentation "Weaker model that can be used for a little less important tasks.")
-   (api-key :initform nil
-            :accessor api-key)
-   (tools-enabled-p :initarg :tools-enabled-p
-                    :initform t
-                    :accessor tools-enabled-p)
-   (mode :initarg :mode
-         :initform :plan
-         :accessor mode)
-   (project-path :initform nil
-                 :initarg :project-path
-                 :accessor project-path)
-   (project-summary :initform nil
-                 :initarg :project-summary
-                 :accessor project-summary)
-   (api-provider :initform (make-instance 'api-provider:responses-api-provider)
-                 :initarg :api-provider
-                 :accessor api-provider)
-   (history :initform nil
-            :accessor history)
-   (mcps :initform nil
-         :initarg :mcps
-         :accessor mcps)
-   (tools :initform nil
-          :initarg :tools
-          :accessor tools)
-   (tools-history :initform (make-hash-table :synchronized t)
-                  :initarg :tools-history
-                  :accessor tools-history
+   (api-key :std nil)
+   (tools-enabled-p :std t)
+   (mode :std :plan)
+   (project-path :std nil)
+   (project-summary :std nil)
+   (api-provider :std (make-instance 'api-provider:responses-api-provider))
+   (history :std nil)
+   (mcps :std nil)
+   (tools :std nil)
+   (tools-history :std (make-hash-table :synchronized t)
                   :documentation "Map of previous tool calls. Key is tool name+args used.")
-
-   (deep-thinking-p :initform nil
-                    :initarg :deep-thinking-p
-                    :accessor deep-thinking-p)
-   (shared-memory :initform nil
-                  :accessor shared-memory)
-   (subagents-history :initform (make-hash-table :test #'equalp :synchronized t)
-                      :initarg :subagents-history
-                      :accessor subagents-history
-                      :documentation "Map of subagent history.")
-   (last-subagent-response :initform (make-hash-table)
-                           :accessor last-subagent-response)))
+   (deep-thinking-p :std nil)
+   (shared-memory :std nil)
+   (last-subagent-response :std (make-hash-table))))
 
 (defparameter loop-detector-persona
   (make-instance 'persona:persona

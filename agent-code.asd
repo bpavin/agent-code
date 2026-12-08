@@ -4,7 +4,8 @@
   :license ""
   :class :package-inferred-system
   :defsystem-depends-on (:asdf-package-system)
-  :depends-on (#:lparallel
+  :depends-on (#:defclass-std
+               #:lparallel
                #:cl-json
                #:trivial-timeout
                #:random-uuid
