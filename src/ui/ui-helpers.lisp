@@ -17,7 +17,7 @@
     (setf str (cl-ppcre:regex-replace-all "\"" str "&quot;"))
     str))
 
-(defun format-condition-short (c request-id)
+(defun format-condition-short (c)
   "Format a condition into HTML with fork button."
   (cond
     ((typep c 'llm-request)

@@ -216,7 +216,7 @@
   (let* ((request-id (ignore-errors (conditions:request-id condition)))
          (bubble (ui-components:add-message-bubble
                   chat
-                  (ui-helpers:format-condition-short condition request-id)
+                  (ui-helpers:format-condition-short condition)
                   :condition))
          (btn (clog:create-button bubble :content "Fork here" :class "fork-button")))
     (setf (clog:attribute btn "data-request-id") (or request-id ""))
