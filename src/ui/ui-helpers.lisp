@@ -27,10 +27,10 @@
      (let ((total (ignore-errors (slot-value c 'conditions::total-tokens)))
            (in (ignore-errors (slot-value c 'conditions::input-tokens)))
            (out (ignore-errors (slot-value c 'conditions::output-tokens))))
-       (format nil "◀ Response~@[ (in:~A out:~A total:~A)~]"
-               in out total)))
+       (format nil "◀ Response~@[ (total:~A in:~A out:~A)~]"
+               total in out)))
     ((typep c 'tool-call)
-     (format nil "⚡ Tool: ~A<details class=\"condition-details\"><summary>⤷args</summary><div class=\"condition-details-content\">~A</div></details>"
+     (format nil "⚡ Tool: ~A<details class=\"condition-details\" open><summary>⤷args</summary><div class=\"condition-details-content\">~A</div></details>"
              (ignore-errors (slot-value c 'conditions::name))
              (escape-html (ignore-errors (slot-value c 'conditions::args)))))
     ((typep c 'tool-response)
