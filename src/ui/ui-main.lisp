@@ -6,10 +6,9 @@
   (:nicknames :ui-main)
   (:import-from :agent-code/src/main
                 #:*ctx* #:init #:ask
-                #:fork-session #:get-session-history)
+                #:fork-session)
   (:import-from :agent-code/src/conditions)
   (:import-from :agent-code/src/ui/ui-helpers)
-  (:import-from :agent-code/src/llm-response)
   (:import-from :agent-code/src/ui/ui-components)
   (:import-from :agent-code/src/ui/ui-session)
   (:import-from :agent-code/src/ui/ui-css)
@@ -81,8 +80,9 @@
   "CLOG web server instance.")
 
 ;; ─── Session Switching ───────────────────────────────────────────────────────
+
 (defun switch-to-session (session-id)
-  "Switch the UI to show the given session, populating the message area from history."
+  "Switch the UI to show the given session, repopulating messages from saved HTML."
   (setf ui-session:*current-session-id* session-id)
   (let* ((app *app*)
          (session (ui-session:get-session-by-id session-id))
@@ -105,33 +105,30 @@
       (ui-components:enable-chat-input chat)))
 
 (defun repopulate-message-history (session chat)
-  (let ((session-ctx (getf session :ctx)))
-    (if session-ctx
-        (let ((history (agent-code:get-session-history session-ctx)))
-          (if history
-              ;; Show each user and assistant message in chronological order
-              (dolist (entry (reverse history))
-                (let ((output-type (llm-response:output-type entry))
-                      (msg-role (llm-response:role entry))
-                      (msg-text (llm-response:text entry))
-                      (req-id (llm-response:request-id entry)))
-                  (cond
-                    ((and (string= output-type "message")
-                          (eq msg-role :user))
-                     (ui-components:add-message-bubble chat msg-text :user :request-id req-id))
-                    ((and (string= output-type "message")
-                          (eq msg-role :assistant))
-                     (ui-components:add-message-bubble chat msg-text :agent :request-id req-id)))))
-              ;; No history yet — show welcome message
-              (ui-components:add-message-bubble chat
-                                                (format nil "Session: ~A (use the input below to start chatting)"
-                                                        (getf session :name))
-                                                :system))))
-    ;; No context — show welcome message
-    (ui-components:add-message-bubble chat
-                                      (format nil "Session: ~A (use the input below to start chatting)"
-                                              (getf session :name))
-                                      :system)))
+  (let ((messages (reverse (getf session :messages))))
+        (if messages
+            (dolist (msg messages)
+              (let ((msg-type (getf msg :type))
+                    (msg-html (getf msg :html))
+                    (req-id (getf msg :request-id)))
+                (if (eq msg-type :condition)
+                    ;; For conditions, add bubble and recreate fork button with click handler
+                    (let* ((bubble (ui-components:add-message-bubble chat msg-html :condition :request-id req-id))
+                           (btn (clog:create-button bubble :content "Fork here" :class "fork-button")))
+                      (setf (clog:attribute btn "data-request-id") (or req-id ""))
+                      (clog:set-on-click btn
+                        (lambda (target)
+                          (when (and target (string= (or (clog:attribute target "class") "") "fork-button"))
+                            (let ((request-id (clog:attribute target "data-request-id")))
+                              (when (and request-id (string/= request-id ""))
+                                (handle-fork request-id)))))))
+                    ;; For user/agent/system, just add the bubble
+                    (ui-components:add-message-bubble chat msg-html msg-type :request-id req-id))))
+            ;; No messages yet — show welcome message
+            (ui-components:add-message-bubble chat
+                          (format nil "Session: ~A (use the input below to start chatting)"
+                                  (getf session :name))
+                          :system))))
 
 ;; ─── Fork Handling ───────────────────────────────────────────────────────────
 
@@ -143,28 +140,35 @@
          (current-session (ui-session:get-session-by-id ui-session:*current-session-id*)))
     (if (null current-session)
         (progn
-          (ui-components:add-message-bubble chat "Error: No active session to fork from." :system)
+          (add-message-and-save chat "Error: No active session to fork from." :system)
           (return-from handle-fork)))
     (let ((source-ctx (getf current-session :ctx)))
       (if (null source-ctx)
           (progn
-            (ui-components:add-message-bubble chat "Error: Current session has no LLM context." :system)
+            (add-message-and-save chat "Error: Current session has no LLM context." :system)
             (return-from handle-fork)))
       (handler-case
           (let ((forked-ctx (agent-code:fork-session source-ctx request-id))
                 (session-id (ui-session:generate-session-id))
                 (session-name (format nil "Fork ~A" (1- ui-session:*next-session-id*))))
             ;; Register forked session
-            (push (list :id session-id :name session-name :ctx forked-ctx) ui-session:*sessions*)
+            (push (list :id session-id :name session-name :ctx forked-ctx :messages nil) ui-session:*sessions*)
             ;; Update sidebar and switch
             (ui-components:refresh-buttons sidebar ui-session:*sessions* ui-session:*current-session-id*
                              (lambda (sid) (switch-to-session sid)))
             (switch-to-session session-id)
-            (ui-components:add-message-bubble chat
+            (add-message-and-save chat
                                 (format nil "Forked from request ~A. You can now continue the conversation from this point." request-id)
                                 :system))
         (error (e)
-          (ui-components:add-message-bubble chat (format nil "Error forking session: ~A" e) :system))))))
+          (add-message-and-save chat (format nil "Error forking session: ~A" e) :system))))))
+
+;; ─── Message Helper ──────────────────────────────────────────────────────────
+
+(defun add-message-and-save (chat text type &key request-id)
+  "Add a message bubble to the UI and save it to the current session for replay."
+  (ui-components:add-message-bubble chat text type :request-id request-id)
+  (ui-session:add-message-to-session ui-session:*current-session-id* request-id type text))
 
 ;; ─── Send Message Handler ────────────────────────────────────────────────────
 
@@ -183,7 +187,7 @@
 
     (let ((current-session (ui-session:get-session-by-id ui-session:*current-session-id*)))
       (ui-components:clear-chat-input chat)
-      (ui-components:add-message-bubble chat text :user)
+      (add-message-and-save chat text :user)
       (ui-components:show-typing chat)
       (ui-components:disable-input chat)
 
@@ -204,11 +208,11 @@
                                     (handle-llm-condition condition chat))))
                     (let ((response (ask text :ctx session-ctx)))
                       (ui-components:hide-typing chat)
-                      (ui-components:add-message-bubble chat response :agent)
+                      (add-message-and-save chat response :agent)
                       (ui-components:enable-chat-input chat)))))
            (error (e)
              (ui-components:hide-typing chat)
-             (ui-components:add-message-bubble chat (format nil "Error: ~A" e) :system)
+             (add-message-and-save chat (format nil "Error: ~A" e) :system)
              (ui-components:enable-chat-input chat))))
        :name "chat-agent-ask"))))
 
@@ -227,7 +231,11 @@
          (let ((request-id (clog:attribute target "data-request-id")))
            (when (and request-id (string/= request-id ""))
              (handle-fork request-id))))))
-    ))
+    ;; Save the condition message to session for replay
+    (ui-session:add-message-to-session ui-session:*current-session-id*
+                                       request-id
+                                       :condition
+                                       (ui-helpers:format-condition-short condition))))
 
 ;; ─── Public API ──────────────────────────────────────────────────────────────────
 

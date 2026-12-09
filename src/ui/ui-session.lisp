@@ -12,7 +12,8 @@
    #:create-new-session
    #:get-session-by-id
    #:get-session-name
-   #:set-session-name))
+   #:set-session-name
+   #:add-message-to-session))
 
 (in-package :agent-code/src/ui/ui-session)
 
@@ -35,7 +36,7 @@
         (new-ctx (if ctx
                      (create-session :ctx ctx)
                      nil)))
-    (push (list :id session-id :name name :ctx new-ctx) *sessions*)
+    (push (list :id session-id :name name :ctx new-ctx :messages nil) *sessions*)
     session-id))
 
 (defun get-session-by-id (session-id)
@@ -49,3 +50,11 @@
   (let ((s (get-session-by-id session-id)))
     (when s
       (setf (getf s :name) new-name))))
+
+(defun add-message-to-session (session-id request-id type html-text)
+  "Save a message to the session's messages list for later replay.
+Messages are stored newest-first as plists: (:request-id <string> :type <keyword> :html <string>)"
+  (let ((session (get-session-by-id session-id)))
+    (when session
+      (push (list :request-id request-id :type type :html html-text)
+            (getf session :messages)))))
