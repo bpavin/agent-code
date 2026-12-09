@@ -6,15 +6,13 @@
   (:nicknames :ui-main)
   (:import-from :agent-code/src/main
                 #:*ctx* #:init #:ask
-                #:fork-session)
-  (:import-from :agent-code/src/conditions
-                #:llm-condition #:request-id)
-  (:import-from :agent-code/src/ui/ui-helpers
-                #:format-condition-short)
+                #:fork-session #:get-session-history)
+  (:import-from :agent-code/src/conditions)
+  (:import-from :agent-code/src/ui/ui-helpers)
+  (:import-from :agent-code/src/llm-response)
   (:import-from :agent-code/src/ui/ui-components)
   (:import-from :agent-code/src/ui/ui-session)
-(:import-from :agent-code/src/ui/ui-css
-                #:*chat-css*)
+  (:import-from :agent-code/src/ui/ui-css)
   (:import-from :bordeaux-threads
                 #:make-thread)
   (:export #:start-ui #:stop-ui))
@@ -32,7 +30,7 @@
 ;; Inject CSS from ui-css module at runtime
   (handler-case
       (clog:create-child (clog:head-element (clog:html-document body))
-                         (format nil "<style>~A</style>" *chat-css*))
+                         (format nil "<style>~A</style>" ui-css:*chat-css*))
     (error (e)
       (format t "Warning: Could not load CSS: ~A~%" e)))
 
@@ -83,9 +81,8 @@
   "CLOG web server instance.")
 
 ;; ─── Session Switching ───────────────────────────────────────────────────────
-
 (defun switch-to-session (session-id)
-  "Switch the UI to show the given session."
+  "Switch the UI to show the given session, populating the message area from history."
   (setf ui-session:*current-session-id* session-id)
   (let* ((app *app*)
          (session (ui-session:get-session-by-id session-id))
@@ -99,15 +96,42 @@
       (dolist (comp (ui-components:button-comps sidebar))
         (ui-components:set-active comp (string= (ui-components:session-id comp) session-id)))
 
-      ;; Clear and show welcome
+      ;; Clear message area
       (ui-components:clear-messages chat)
-      (ui-components:add-message-bubble chat
-                          (format nil "Session: ~A (use the input below to start chatting)"
-                                  (getf session :name))
-                          :system)
+
+      (repopulate-message-history session chat))
 
       ;; Re-enable input
-      (ui-components:enable-chat-input chat))))
+      (ui-components:enable-chat-input chat)))
+
+(defun repopulate-message-history (session chat)
+  (let ((session-ctx (getf session :ctx)))
+    (if session-ctx
+        (let ((history (agent-code:get-session-history session-ctx)))
+          (if history
+              ;; Show each user and assistant message in chronological order
+              (dolist (entry (reverse history))
+                (let ((output-type (llm-response:output-type entry))
+                      (msg-role (llm-response:role entry))
+                      (msg-text (llm-response:text entry))
+                      (req-id (llm-response:request-id entry)))
+                  (cond
+                    ((and (string= output-type "message")
+                          (eq msg-role :user))
+                     (ui-components:add-message-bubble chat msg-text :user :request-id req-id))
+                    ((and (string= output-type "message")
+                          (eq msg-role :assistant))
+                     (ui-components:add-message-bubble chat msg-text :agent :request-id req-id)))))
+              ;; No history yet — show welcome message
+              (ui-components:add-message-bubble chat
+                                                (format nil "Session: ~A (use the input below to start chatting)"
+                                                        (getf session :name))
+                                                :system))))
+    ;; No context — show welcome message
+    (ui-components:add-message-bubble chat
+                                      (format nil "Session: ~A (use the input below to start chatting)"
+                                              (getf session :name))
+                                      :system)))
 
 ;; ─── Fork Handling ───────────────────────────────────────────────────────────
 
@@ -175,7 +199,7 @@
                     (setf (getf current-session :ctx) *ctx*)))
 
                 (let ((session-ctx (getf current-session :ctx)))
-                  (handler-bind ((llm-condition
+                  (handler-bind ((conditions:llm-condition
                                   (lambda (condition)
                                     (handle-llm-condition condition chat))))
                     (let ((response (ask text :ctx session-ctx)))
@@ -189,10 +213,10 @@
        :name "chat-agent-ask"))))
 
 (defun handle-llm-condition (condition chat)
-  (let* ((request-id (ignore-errors (request-id condition)))
+  (let* ((request-id (ignore-errors (conditions:request-id condition)))
          (bubble (ui-components:add-message-bubble
                   chat
-                  (format-condition-short condition request-id)
+                  (ui-helpers:format-condition-short condition request-id)
                   :condition))
          (btn (clog:create-button bubble :content "Fork here" :class "fork-button")))
     (setf (clog:attribute btn "data-request-id") (or request-id ""))
