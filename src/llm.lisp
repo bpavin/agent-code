@@ -130,6 +130,8 @@ You must use loop_detection tool as notify the user."
                 (detect-loop-in-conversation this))
             (act-on-llm-response this persona llm-responses request-id)))
       (error (e)
+        (signal 'conditions:llm-condition
+                :text (format nil "Response was invalid: ~A" e))
         (send-query/internal this persona
                              (format nil "Response was invalid: ~A" e)
                              history))
