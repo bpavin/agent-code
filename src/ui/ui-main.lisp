@@ -61,16 +61,6 @@
          (declare (ignore obj))
          (send-message-handler app)))
 
-      ;; Keyboard handler (Enter to send, Shift+Enter for newline)
-      ;; (set-keyboard-handler chat
-      ;;                       (lambda (obj event)
-      ;;                         (declare (ignore obj))
-      ;;                         (let ((key (clog:key-code event)))
-      ;;                           (when (and (eql key 13)
-      ;;                                      (not (clog:shift-key event)))
-      ;;                             (clog:prevent-default event)
-      ;;                             (send-message-handler app)))))
-
       (setf *app* app)
       app)))
 
