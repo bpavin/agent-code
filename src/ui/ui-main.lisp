@@ -140,9 +140,13 @@
       (handler-case
           (let ((forked-ctx (agent-code:fork-session source-ctx request-id))
                 (session-id (ui-session:generate-session-id))
-                (session-name (format nil "Fork ~A" (1- ui-session:*next-session-id*))))
+                (session-name (format nil "Fork ~A" (1- ui-session:*next-session-id*)))
+                (messages (member request-id (getf current-session :messages)
+                                  :key (lambda (msg) (getf msg :request-id))
+                                  :test #'string-equal)))
+
             ;; Register forked session
-            (push (list :id session-id :name session-name :ctx forked-ctx :messages nil) ui-session:*sessions*)
+            (push (list :id session-id :name session-name :ctx forked-ctx :messages messages) ui-session:*sessions*)
             ;; Update sidebar and switch
             (ui-components:refresh-buttons sidebar ui-session:*sessions* ui-session:*current-session-id*
                              (lambda (sid) (switch-to-session sid)))
