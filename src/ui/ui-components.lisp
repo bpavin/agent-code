@@ -118,11 +118,9 @@
 (defun make-chat-component (parent)
   (let* ((container (clog:create-child parent "<div class=\"chat-container\"></div>"))
          (header (clog:create-child container "<div class=\"header\"></div>"))
-         (title (clog:create-child header "<h1>Agent Code Chat</h1>"))
          (session-name-display (clog:create-child header "<div class=\"session-name session-name-display\">No session selected</div>"))
          (message-area (clog:create-child container "<div class=\"message-area\"></div>"))
          (welcome-msg (clog:create-child message-area "<div></div>")))
-    (declare (ignore title))
     (setf (clog:css-class-name welcome-msg) "message system")
     (setf (clog:inner-html welcome-msg) "Welcome! Click '+ New Session' to start a new conversation, or fork from any message.")
     (let* ((typing-indicator (clog:create-child container
@@ -163,9 +161,7 @@
     msg-pre))
 
 (defmethod clear-messages ((chat chat-component))
-  (clog:destroy (message-area chat))
-  (let ((new-area (clog:create-child (container chat) "<div class=\"message-area\"></div>")))
-    (setf (slot-value chat 'message-area) new-area)))
+  (clog:destroy-children (message-area chat)))
 
 (defmethod show-typing ((chat chat-component))
   (setf (clog:css-class-name (typing-indicator chat)) "typing-indicator visible"))
