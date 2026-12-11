@@ -22,11 +22,10 @@
 
 (defun make-app-component (body)
   "Create the full app UI inside the given CLOG body element."
-  (setf ui-session:*sessions* nil)
-  (setf ui-session:*current-session-id* nil)
-  (setf ui-session:*next-session-id* 0)
-  (setf ui-session:*message-request-ids* (make-hash-table :test 'eq))
-;; Inject CSS from ui-css module at runtime
+  ;; Initialize session state in connection data (per-browser-instance)
+  (ui-session:init-session-state body)
+
+  ;; Inject CSS from ui-css module at runtime
   (handler-case
       (clog:create-child (clog:head-element (clog:html-document body))
                          (format nil "<style>~A</style>" ui-css:*chat-css*))
@@ -49,8 +48,10 @@
        sidebar
        (lambda (obj)
          (declare (ignore obj))
-         (let ((new-id (ui-session:create-new-session)))
-           (ui-components:refresh-buttons sidebar ui-session:*sessions* ui-session:*current-session-id*
+         (let ((new-id (ui-session:create-new-session body)))
+           (ui-components:refresh-buttons sidebar
+                            (ui-session:get-sessions body)
+                            (ui-session:get-current-session-id body)
                             (lambda (sid) (switch-to-session sid)))
            (switch-to-session new-id))))
 
@@ -73,12 +74,15 @@
 
 (defun switch-to-session (session-id)
   "Switch the UI to show the given session, repopulating messages from saved HTML."
-  (setf ui-session:*current-session-id* session-id)
   (let* ((app *app*)
-         (session (ui-session:get-session-by-id session-id))
+         (body (ui-components:body app))
+         (session (ui-session:get-session-by-id body session-id))
          (chat (ui-components:chat app))
          (sidebar (ui-components:sidebar app)))
     (when session
+      ;; Update current session ID in connection data
+      (ui-session:set-current-session-id body session-id)
+
       ;; Update header display
       (ui-components:set-session-name-display chat (getf session :name))
 
@@ -125,9 +129,10 @@
 (defun handle-fork (request-id)
   "Fork the current session at the given request-id and switch to the new session."
   (let* ((app *app*)
+         (body (ui-components:body app))
          (chat (ui-components:chat app))
          (sidebar (ui-components:sidebar app))
-         (current-session (ui-session:get-session-by-id ui-session:*current-session-id*)))
+         (current-session (ui-session:get-session-by-id body (ui-session:get-current-session-id body))))
     (if (null current-session)
         (progn
           (add-message-and-save chat "Error: No active session to fork from." :system)
@@ -138,17 +143,21 @@
             (add-message-and-save chat "Error: Current session has no LLM context." :system)
             (return-from handle-fork)))
       (handler-case
-          (let ((forked-ctx (agent-code:fork-session source-ctx request-id))
-                (session-id (ui-session:generate-session-id))
-                (session-name (format nil "Fork ~A" (1- ui-session:*next-session-id*)))
-                (messages (member request-id (getf current-session :messages)
-                                  :key (lambda (msg) (getf msg :request-id))
-                                  :test #'string-equal)))
-
-            ;; Register forked session
-            (push (list :id session-id :name session-name :ctx forked-ctx :messages messages) ui-session:*sessions*)
+          (let* ((forked-ctx (agent-code:fork-session source-ctx request-id))
+                 (session-id (ui-session:generate-session-id body))
+                 (session-name (format nil "Fork ~A" (ui-session:get-next-session-id body)))
+                 (messages (member request-id (getf current-session :messages)
+                                   :key (lambda (msg) (getf msg :request-id))
+                                   :test #'string-equal))
+                 (sessions (ui-session:get-sessions body)))
+            ;; Register forked session with empty messages list
+            (push (list :id session-id :name session-name :ctx forked-ctx :messages messages)
+                  sessions)
+            (ui-session:set-sessions body sessions)
             ;; Update sidebar and switch
-            (ui-components:refresh-buttons sidebar ui-session:*sessions* ui-session:*current-session-id*
+            (ui-components:refresh-buttons sidebar
+                             (ui-session:get-sessions body)
+                             (ui-session:get-current-session-id body)
                              (lambda (sid) (switch-to-session sid)))
             (switch-to-session session-id)
             (add-message-and-save chat
@@ -162,24 +171,30 @@
 (defun add-message-and-save (chat text type &key request-id)
   "Add a message bubble to the UI and save it to the current session for replay."
   (ui-components:add-message-bubble chat text type :request-id request-id)
-  (ui-session:add-message-to-session ui-session:*current-session-id* request-id type text))
+  (let* ((clog-container (ui-components:container chat)))
+   (ui-session:add-message-to-session clog-container
+                                      (ui-session:get-current-session-id clog-container)
+                                      request-id type text)))
 
 ;; ─── Send Message Handler ────────────────────────────────────────────────────
 
 (defun send-message-handler (app)
-  (let* ((chat (ui-components:chat app))
+  (let* ((body (ui-components:body app))
+         (chat (ui-components:chat app))
          (text (ui-components:get-input-text chat)))
     (when (string= text "")
       (return-from send-message-handler))
 
     ;; Ensure we have a current session
-    (unless ui-session:*current-session-id*
-      (let ((new-id (ui-session:create-new-session :name "Main Session")))
-        (setf ui-session:*current-session-id* new-id)
-        (ui-components:refresh-buttons (ui-components:sidebar app) ui-session:*sessions* ui-session:*current-session-id*
+    (unless (ui-session:get-current-session-id body)
+      (let ((new-id (ui-session:create-new-session body :name "Main Session")))
+        (ui-session:set-current-session-id body new-id)
+        (ui-components:refresh-buttons (ui-components:sidebar app)
+                         (ui-session:get-sessions body)
+                         (ui-session:get-current-session-id body)
                          (lambda (sid) (switch-to-session sid)))))
 
-    (let ((current-session (ui-session:get-session-by-id ui-session:*current-session-id*)))
+    (let ((current-session (ui-session:get-session-by-id body (ui-session:get-current-session-id body))))
       (ui-components:clear-chat-input chat)
       (add-message-and-save chat text :user)
       (ui-components:show-typing chat)
@@ -226,10 +241,12 @@
            (when (and request-id (string/= request-id ""))
              (handle-fork request-id))))))
     ;; Save the condition message to session for replay
-    (ui-session:add-message-to-session ui-session:*current-session-id*
-                                       request-id
-                                       :condition
-                                       (ui-helpers:format-condition-short condition))))
+    (let* ((clog-container (ui-components:container chat)))
+      (ui-session:add-message-to-session clog-container
+                                         (ui-session:get-current-session-id clog-container)
+                                         request-id
+                                         :condition
+                                         (ui-helpers:format-condition-short condition)))))
 
 ;; ─── Public API ──────────────────────────────────────────────────────────────────
 
@@ -248,7 +265,4 @@
   "Stop the CLOG web server and reset state."
   (when *clog-server*
     (setf *clog-server* nil))
-  (setf *app* nil
-        ui-session:*sessions* nil
-        ui-session:*current-session-id* nil
-        ui-session:*message-request-ids* nil))
+  (setf *app* nil))

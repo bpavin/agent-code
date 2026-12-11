@@ -4,10 +4,15 @@
   (:import-from :agent-code/src/main
                 #:*ctx* #:create-session #:fork-session)
   (:export
-   #:*sessions*
-   #:*current-session-id*
-   #:*next-session-id*
-   #:*message-request-ids*
+   #:init-session-state
+   #:get-sessions
+   #:set-sessions
+   #:get-current-session-id
+   #:set-current-session-id
+   #:get-next-session-id
+   #:set-next-session-id
+   #:get-message-request-ids
+   #:set-message-request-ids
    #:generate-session-id
    #:create-new-session
    #:get-session-by-id
@@ -17,44 +22,73 @@
 
 (in-package :agent-code/src/ui/ui-session)
 
-(defparameter *sessions* nil
-  "List of session plists: (:id <string> :name <string> :ctx <llm-inst>)")
-(defparameter *current-session-id* nil
-  "ID of the currently active session")
-(defparameter *next-session-id* 0
-  "Counter for generating unique session IDs")
-(defparameter *message-request-ids* nil
-  "Hash table: message-div-element -> request-id string")
+;; ─── Connection Data Accessors ───────────────────────────────────────────────
 
-(defun generate-session-id ()
-  (prog1 (format nil "session-~A" *next-session-id*)
-    (incf *next-session-id*)))
+(defun init-session-state (clog-obj)
+  "Initialize session state in CLOG connection data."
+  (setf (clog:connection-data-item clog-obj "sessions") nil)
+  (setf (clog:connection-data-item clog-obj "current-session-id") nil)
+  (setf (clog:connection-data-item clog-obj "next-session-id") 0)
+  (setf (clog:connection-data-item clog-obj "message-request-ids") (make-hash-table :test 'eq)))
 
-(defun create-new-session (&key (name "New Session") (ctx *ctx*))
+(defun get-sessions (clog-obj)
+  (clog:connection-data-item clog-obj "sessions"))
+
+(defun set-sessions (clog-obj sessions)
+  (setf (clog:connection-data-item clog-obj "sessions") sessions))
+
+(defun get-current-session-id (clog-obj)
+  (clog:connection-data-item clog-obj "current-session-id"))
+
+(defun set-current-session-id (clog-obj id)
+  (setf (clog:connection-data-item clog-obj "current-session-id") id))
+
+(defun get-next-session-id (clog-obj)
+  (clog:connection-data-item clog-obj "next-session-id"))
+
+(defun set-next-session-id (clog-obj n)
+  (setf (clog:connection-data-item clog-obj "next-session-id") n))
+
+(defun get-message-request-ids (clog-obj)
+  (clog:connection-data-item clog-obj "message-request-ids"))
+
+(defun set-message-request-ids (clog-obj ht)
+  (setf (clog:connection-data-item clog-obj "message-request-ids") ht))
+
+;; ─── Session Operations ──────────────────────────────────────────────────────
+
+(defun generate-session-id (clog-obj)
+  (let ((n (get-next-session-id clog-obj)))
+    (set-next-session-id clog-obj (1+ n))
+    (format nil "session-~A" n)))
+
+(defun create-new-session (clog-obj &key (name "New Session") (ctx *ctx*))
   "Create a new session with a fresh LLM context (empty history)."
-  (let ((session-id (generate-session-id))
-        (new-ctx (if ctx
-                     (create-session :ctx ctx)
-                     nil)))
-    (push (list :id session-id :name name :ctx new-ctx :messages nil) *sessions*)
+  (let* ((session-id (generate-session-id clog-obj))
+         (new-ctx (if ctx (create-session :ctx ctx) nil))
+         (sessions (get-sessions clog-obj)))
+    (push (list :id session-id :name name :ctx new-ctx :messages nil)
+          sessions)
+    (set-sessions clog-obj sessions)
     session-id))
 
-(defun get-session-by-id (session-id)
-  (find session-id *sessions* :key (lambda (s) (getf s :id)) :test #'string=))
+(defun get-session-by-id (clog-obj session-id)
+  (find session-id (get-sessions clog-obj)
+        :key (lambda (s) (getf s :id)) :test #'string=))
 
-(defun get-session-name (session-id)
-  (let ((s (get-session-by-id session-id)))
+(defun get-session-name (clog-obj session-id)
+  (let ((s (get-session-by-id clog-obj session-id)))
     (if s (getf s :name) "Unknown")))
 
-(defun set-session-name (session-id new-name)
-  (let ((s (get-session-by-id session-id)))
+(defun set-session-name (clog-obj session-id new-name)
+  (let ((s (get-session-by-id clog-obj session-id)))
     (when s
       (setf (getf s :name) new-name))))
 
-(defun add-message-to-session (session-id request-id type html-text)
+(defun add-message-to-session (clog-obj session-id request-id type html-text)
   "Save a message to the session's messages list for later replay.
 Messages are stored newest-first as plists: (:request-id <string> :type <keyword> :html <string>)"
-  (let ((session (get-session-by-id session-id)))
+  (let ((session (get-session-by-id clog-obj session-id)))
     (when session
       (push (list :request-id request-id :type type :html html-text)
             (getf session :messages)))))
