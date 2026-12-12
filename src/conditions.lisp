@@ -21,7 +21,11 @@
    #:tool-response
    #:name
    #:args
-   #:result))
+   #:result
+
+   #:limit-exceeded
+   #:limit
+   #:current-count))
 
 (in-package :agent-code/src/conditions)
 
@@ -86,3 +90,7 @@
       (log:debug "~A name=~A args=~A" (if (text this) (text this))
                  (name this) (args this))
       (log:info "~A name=~A" (if (text this) (text this)) (name this))))
+
+(define-condition limit-exceeded (llm-condition)
+  ((limit :initarg :limit :reader limit :initform nil)
+   (current-count :initarg :current-count :reader current-count :initform nil)))

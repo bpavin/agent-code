@@ -52,7 +52,63 @@
    (deep-thinking-p :std nil)
    (shared-memory :std nil)
    (subagents-history :std (make-hash-table :synchronized t :test #'equalp))
-   (last-subagent-response :std (make-hash-table))))
+   (last-subagent-response :std (make-hash-table))
+   (limitation :std nil)))
+
+(defclass-std:defclass/std limitator ()
+  ((token-count :std nil)
+   (token-limit :std nil)
+   (tool-calls-count :std nil)
+   (tool-calls-limit :std nil)))
+
+(defmethod initialize-instance :after ((this limitator) &key)
+  (when (token-limit this)
+    (setf (token-count this) 0))
+  (when (tool-calls-limit this)
+    (setf (tool-calls-count this) 0)))
+
+(defun create-limitator (type limit-count)
+  (alexandria:switch (type :test #'equalp)
+    ("tokens"
+     (make-instance 'limitator :token-limit limit-count))
+    ("tool-calls"
+     (make-instance 'limitator :tool-calls-limit limit-count))))
+
+(defun create-limitation-message (this)
+  (format nil "Limit for ~A count is applied. Current limit is ~A and current spent allowance is ~A."
+          (cond ((token-limit this) "tokens")
+                ((tool-calls-limit this) "tool calls"))
+          (cond ((token-limit this) (token-limit this))
+                ((tool-calls-limit this) (tool-calls-limit this)))
+          (cond ((token-limit this) (token-count this))
+                ((tool-calls-limit this) (tool-calls-count this)))))
+
+(defun update-and-check-limits (this tokens tool-call-count)
+  (update-counts this tokens tool-call-count)
+  (check-limits this))
+
+(defun update-counts (this tokens tool-call-count)
+  (if tokens
+      (incf (token-count this) tokens))
+  (if tool-call-count
+      (incf (tool-calls-count this) tool-call-count)))
+
+(defun check-limits (this)
+  (when (and (token-count this) (token-limit this)
+             (>= (token-count this) (token-limit this)))
+    (error 'conditions:limit-exceeded
+           :text (format nil "Token limit exceeded. [limit=~A, current-count=~A]"
+                         (token-limit this) (token-count this))
+           :limit (token-limit this)
+           :current-count (token-count this)))
+
+  (when (and (tool-calls-count this) (tool-calls-limit this)
+             (>= (tool-calls-count this) (tool-calls-limit this)))
+    (error 'conditions:limit-exceeded
+           :text (format nil "Tool calls limit exceeded. [limit=~A, current-count=~A]"
+                         (tool-calls-limit this) (tool-calls-count this))
+           :limit (tool-calls-limit this)
+           :current-count (tool-calls-count this))))
 
 (defparameter loop-detector-persona
   (make-instance 'persona:persona
@@ -93,11 +149,26 @@ You must use loop_detection tool as notify the user."
 
 (defmethod send-query ((this llm) persona query history)
   (handler-case
-      (send-query/internal this persona query history)
+      (handler-bind ((conditions:llm-response-raw
+                       (lambda (e)
+                         (if (limitation this)
+                             (update-and-check-limits (limitation this) (conditions:total-tokens e) nil))))
+                     (conditions:tool-call
+                       (lambda (e)
+                         (declare (ignore e))
+                         (if (limitation this)
+                             (update-and-check-limits (limitation this) nil 1)))))
+        (send-query/internal this persona query history))
 
     (tool:loop-detected (e)
       (log:info "Loop is detected")
-      (format nil "Loop is detected in tool calls: ~A" (tool:description e)))))
+      (signal e)
+      (format nil "Loop is detected in tool calls: ~A" (tool:description e)))
+
+    (conditions:limit-exceeded (e)
+      (log:info "Limit exceeded")
+      (signal e)
+      (format nil "Limit exceeded ~A" (conditions:text e)))))
 
 (defmethod send-query/internal ((this llm) persona query history &key (check-loop-p t))
   (let ((request-id (llm-response:generate-request-id)))
@@ -283,6 +354,10 @@ These are tool descriptions:~%~%~A"
                 nil))
               conversations))
 
+    (if (limitation this)
+        (push `((:role . :user) (:content . ,(create-limitation-message (limitation this))))
+              conversations))
+
     (if (persona:user persona)
         (push `((:role . :user) (:content . ,(persona:get-user-prompt
                                               persona
@@ -414,7 +489,12 @@ These are tool descriptions:~%~%~A"
           (:prompt . ((:type . :string)
                       (:description . "Instructions for the subagent.")))
           (:agent-id . ((:type . :string)
-                        (:description . "Id of existing subagent. Providing id will continue the conversation with subagent."))))))
+                        (:description . "Id of existing subagent. Providing id will continue the conversation with subagent.")))
+          (:limitation-type . ((:type . :string)
+                               (:enum "tokens" "tool-calls")
+                               (:description . "Optional limitation for agent.")))
+          (:limitation-count . ((:type . :integer)
+                                (:description . "Limitation will be checked against this number. When limitation type is provided, limitation-count must also be provided."))))))
 
 (defmethod tool:tool-execute ((tool subagent-tool) args &rest options)
   (if (null args)
@@ -423,12 +503,19 @@ These are tool descriptions:~%~%~A"
   (let* ((name (tool:aget args :name))
          (prompt (tool:aget args :prompt))
          (arg-agent-id (tool:aget args :agent-id))
+         (allowed-limitation-types '("tokens" "tool-calls"))
+         (limitation-type (tool:aget args :limitation-type))
+         (limitation-count (tool:aget args :limitation-count))
          (agent-id (or arg-agent-id
                        (random-uuid:to-string (random-uuid:make-uuid)))))
     (if (null name)
         (error "Name not specified."))
     (if (null prompt)
         (error "Prompt not specified."))
+    (if (and limitation-type (not (member limitation-type allowed-limitation-types :test #'string-equal)))
+        (error "Limitation-type must be of ~A but it was ~A." allowed-limitation-types limitation-type))
+    (if (and limitation-type (null limitation-count))
+        (error "Limitation-count was not provided but limitation-type was defined."))
 
     (destructuring-bind (&key (llm nil)) options
       (let* ((final-response)
@@ -458,7 +545,9 @@ These are tool descriptions:~%~%~A"
                (let* ((existing-subagent (gethash arg-agent-id (subagents-history llm)))
                       (subagent (if existing-subagent
                                     existing-subagent
-                                    (create-subagent llm persona)))
+                                    (create-subagent llm persona
+                                                     :limitation-type limitation-type
+                                                     :limitation-count limitation-count)))
                       (history (unless existing-subagent
                                  (create-subagent-history llm persona)))
                       (response (send-query subagent persona prompt history)))
@@ -468,7 +557,9 @@ These are tool descriptions:~%~%~A"
                  (setf final-response response)))
 
               (t
-               (let* ((subagent (create-subagent llm persona))
+               (let* ((subagent (create-subagent llm persona
+                                                 :limitation-type limitation-type
+                                                 :limitation-count limitation-count))
                       (history (create-subagent-history llm persona))
                       (response (send-query subagent persona prompt history)))
 
@@ -506,8 +597,9 @@ These are tool descriptions:~%~%~A"
              (nth i temps))
        (push sub subagents)))))
 
-(defun create-subagent (llm persona)
+(defun create-subagent (llm persona &key limitation-type limitation-count)
   (make-instance 'llm:llm
                  :project-path (project-path llm)
                  :project-summary (project-summary llm)
-                 :tools (persona:tools persona)))
+                 :tools (persona:tools persona)
+                 :limitation (create-limitator limitation-type limitation-count)))
