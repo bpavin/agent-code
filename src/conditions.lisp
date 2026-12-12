@@ -9,6 +9,7 @@
 
    #:llm-request
    #:llm-response
+   #:llm-response-raw
    #:json
    #:input-tokens
    #:output-tokens
@@ -48,13 +49,16 @@
                 (model this))))
 
 (define-condition llm-response (llm-condition)
+  ())
+
+(define-condition llm-response-raw (llm-condition)
   ((json :initarg :json :reader json :initform nil)
    (input-tokens :initarg :input-tokens :reader input-tokens :initform nil)
    (output-tokens :initarg :output-tokens :reader output-tokens :initform nil)
    (total-tokens :initarg :total-tokens :reader total-tokens :initform nil)
    (cost :initarg :cost :reader cost :initform nil)))
 
-(defmethod print-log ((this llm-response))
+(defmethod print-log ((this llm-response-raw))
   (if (text this)
       (if (log:debug)
           (log:debug "~%~A" (json this))

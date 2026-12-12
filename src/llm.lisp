@@ -113,7 +113,7 @@ You must use loop_detection tool as notify the user."
                (api-response-alist (cl-json:decode-json-from-string api-response))
                (tokens (api-provider:get-tokens (api-provider this) api-response-alist)))
 
-          (signal 'conditions:llm-response
+          (signal 'conditions:llm-response-raw
                   :text "LLM response" :json api-response
                   :input-tokens (getf tokens :input-tokens)
                   :output-tokens (getf tokens :output-tokens)
