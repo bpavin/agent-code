@@ -70,15 +70,11 @@
 (defun find-history-upto (history request-id)
   "Return history entries from the beginning up to (and including) the entry with given request-id.
 History is stored newest-first (LIFO), so we reverse to chronological order first."
-  (let ((result nil)
-        (found nil))
-    (dolist (entry (reverse history))  ;; chronological order
-      (push entry result)
-      (when (string= (request-id entry) request-id)
-        (setf found t)
-        (return)))
-    (if found
-        (nreverse result)
+  (let ((result (member request-id history
+                        :key (lambda (entry) (request-id entry))
+                        :test #'string-equal)))
+    (if result
+        result
         (error "find-history-upto: Request ID ~A not found in history" request-id))))
 
 (defun find-history-index (history request-id)
