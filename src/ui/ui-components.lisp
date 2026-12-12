@@ -158,7 +158,7 @@
     (if (eq type :agent)
         (setf (clog:scroll-top (message-area chat))
               (clog:scroll-height (message-area chat))))
-    msg-pre))
+    msg-div))
 
 (defmethod clear-messages ((chat chat-component))
   (clog:destroy-children (message-area chat)))

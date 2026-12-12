@@ -107,17 +107,10 @@
                     (req-id (getf msg :request-id)))
                 (if (eq msg-type :condition)
                     ;; For conditions, add bubble and recreate fork button with click handler
-                    (let* ((bubble (ui-components:add-message-bubble chat msg-html :condition :request-id req-id))
-                           (btn (clog:create-button bubble :content "Fork here" :class "fork-button")))
-                      (setf (clog:attribute btn "data-request-id") (or req-id ""))
-                      (clog:set-on-click btn
-                        (lambda (target)
-                          (when (and target (string= (or (clog:attribute target "class") "") "fork-button"))
-                            (let ((request-id (clog:attribute target "data-request-id")))
-                              (when (and request-id (string/= request-id ""))
-                                (handle-fork request-id)))))))
+                    (ui-components:add-message-bubble chat msg-html :condition :request-id req-id)
                     ;; For user/agent/system, just add the bubble
-                    (ui-components:add-message-bubble chat msg-html msg-type :request-id req-id))))
+                    (let ((bubble (ui-components:add-message-bubble chat msg-html msg-type :request-id req-id)))
+                      (create-fork-button bubble msg-type req-id)))))
             ;; No messages yet — show welcome message
             (ui-components:add-message-bubble chat
                           (format nil "Session: ~A (use the input below to start chatting)"
@@ -168,13 +161,26 @@
 
 ;; ─── Message Helper ──────────────────────────────────────────────────────────
 
-(defun add-message-and-save (chat text type &key request-id)
+(defun add-message-and-save (chat text type &key current-session request-id)
   "Add a message bubble to the UI and save it to the current session for replay."
   (ui-components:add-message-bubble chat text type :request-id request-id)
   (let* ((clog-container (ui-components:container chat)))
    (ui-session:add-message-to-session clog-container
-                                      (ui-session:get-current-session-id clog-container)
+                                      (if current-session
+                                          (getf current-session :id)
+                                          (ui-session:get-current-session-id clog-container))
                                       request-id type text)))
+
+(defun create-fork-button (bubble type request-id)
+  (if (eq type :agent)
+      (let ((btn (clog:create-button bubble :content "Fork here" :class "fork-button")))
+        (setf (clog:attribute btn "data-request-id") (or request-id ""))
+        (clog:set-on-click
+         btn
+         (lambda (target)
+           (let ((request-id (clog:attribute target "data-request-id")))
+             (when (and request-id (string/= request-id ""))
+               (handle-fork request-id))))))))
 
 ;; ─── Send Message Handler ────────────────────────────────────────────────────
 
@@ -214,10 +220,9 @@
                 (let ((session-ctx (getf current-session :ctx)))
                   (handler-bind ((conditions:llm-condition
                                   (lambda (condition)
-                                    (handle-llm-condition condition chat))))
+                                    (handle-llm-condition condition chat current-session))))
                     (let ((response (ask text :ctx session-ctx)))
                       (ui-components:hide-typing chat)
-                      (add-message-and-save chat response :agent)
                       (ui-components:enable-chat-input chat)))))
            (error (e)
              (ui-components:hide-typing chat)
@@ -225,27 +230,22 @@
              (ui-components:enable-chat-input chat))))
        :name "chat-agent-ask"))))
 
-(defun handle-llm-condition (condition chat)
+(defun handle-llm-condition (condition chat current-session)
   (let* ((request-id (ignore-errors (conditions:request-id condition)))
+         (type (or (and (eq 'conditions:llm-response (type-of condition)) :agent)
+                   :condition))
          (bubble (ui-components:add-message-bubble
                   chat
                   (ui-helpers:format-condition-short condition)
-                  :condition))
-         (btn (clog:create-button bubble :content "Fork here" :class "fork-button")))
-    (setf (clog:attribute btn "data-request-id") (or request-id ""))
-    (clog:set-on-click
-     btn
-     (lambda (target)
-       (when (and target (string= (or (clog:attribute target "class") "") "fork-button"))
-         (let ((request-id (clog:attribute target "data-request-id")))
-           (when (and request-id (string/= request-id ""))
-             (handle-fork request-id))))))
+                  type)))
+    (create-fork-button bubble type request-id)
+
     ;; Save the condition message to session for replay
     (let* ((clog-container (ui-components:container chat)))
       (ui-session:add-message-to-session clog-container
-                                         (ui-session:get-current-session-id clog-container)
+                                         (getf current-session :id)
                                          request-id
-                                         :condition
+                                         type
                                          (ui-helpers:format-condition-short condition)))))
 
 ;; ─── Public API ──────────────────────────────────────────────────────────────────
