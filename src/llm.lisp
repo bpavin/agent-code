@@ -163,11 +163,15 @@ You must use loop_detection tool as notify the user."
     (tool:loop-detected (e)
       (log:info "Loop is detected")
       (signal e)
+      (signal 'conditions:llm-response
+              :text "Loop is detected in tool calls: ~A" (tool:description e))
       (format nil "Loop is detected in tool calls: ~A" (tool:description e)))
 
     (conditions:limit-exceeded (e)
       (log:info "Limit exceeded")
       (signal e)
+      (signal 'conditions:llm-response
+              :text "Loop is detected in tool calls: ~A" (tool:description e))
       (format nil "Limit exceeded ~A" (conditions:text e)))))
 
 (defmethod send-query/internal ((this llm) persona query history &key (check-loop-p t))
