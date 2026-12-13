@@ -210,9 +210,8 @@
     (setf (clog:inner-html msg-pre) text)
     (when request-id
       (setf (clog:attribute msg-pre "data-request-id") request-id))
-    (if (eq type :agent)
-        (setf (clog:scroll-top (message-area chat))
-              (clog:scroll-height (message-area chat))))
+    (setf (clog:scroll-top (message-area chat))
+          (clog:scroll-height (message-area chat)))
     msg-div))
 
 (defmethod clear-messages ((chat chat-component))
