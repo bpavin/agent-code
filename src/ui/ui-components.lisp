@@ -39,6 +39,12 @@
    #:get-input-text
    #:clear-chat-input
    #:set-send-handler
+   #:project-path-input-component
+   #:make-project-path-input-component
+   #:get-project-path
+   #:set-project-path-handler
+   #:update-project-path-display
+   #:project-path-comp
    #:set-keyboard-handler))
 
 (in-package :agent-code/src/ui/ui-components)
@@ -69,22 +75,71 @@
   (setf (session-name comp) new-name)
   (setf (clog:text (button comp)) new-name))
 
+;; ─── Project Path Input Component ────────────────────────────────────────────
+
+(defclass project-path-input-component ()
+  ((container :initarg :container :reader container)
+   (input-elem :initarg :input-elem :reader input-elem)
+   (set-btn :initarg :set-btn :reader set-btn)
+   (current-path-display :initarg :current-path-display :reader current-path-display)))
+
+(defun make-project-path-input-component (parent)
+  "Create a project path input section in the sidebar."
+  (let* ((container (clog:create-child parent
+                                       "<div class=\"project-path-section\"><div class=\"project-path-label\">Project Path</div></div>"))
+         (input-row (clog:create-child container "<div class=\"project-path-input-row\"></div>"))
+         (input-elem (clog:create-form-element input-row
+                                               :text
+                                               :class "project-path-input"
+                                               :placeholder-value "Enter project path..."))
+         (set-btn (clog:create-child input-row
+                                     "<button class=\"project-path-set-btn\">Set</button>"
+                                     :clog-type 'clog:clog-button))
+         (current-path-display (clog:create-child container "<div class=\"project-path-current\">Not set</div>")))
+    (make-instance 'project-path-input-component
+                   :container container
+                   :input-elem input-elem
+                   :set-btn set-btn
+                   :current-path-display current-path-display)))
+
+(defmethod get-project-path ((comp project-path-input-component))
+  "Get the trimmed text from the project path input."
+  (string-trim '(#\Space #\Newline) (clog:text-value (input-elem comp))))
+
+(defmethod set-project-path-handler ((comp project-path-input-component) handler)
+  "Set the click handler for the Set button."
+  (clog:set-on-click (set-btn comp) handler))
+
+(defmethod update-project-path-display ((comp project-path-input-component) path)
+  "Update the displayed current project path."
+  (if path
+      (setf (clog:text (current-path-display comp)) path)
+      (setf (clog:text (current-path-display comp)) "Not set")))
+
 ;; ─── Session Sidebar Component ───────────────────────────────────────────────
 
 (defclass session-sidebar-component ()
   ((container :initarg :container :reader container)
    (new-btn :initarg :new-btn :reader new-btn)
+   (project-path-comp :initarg :project-path-comp :reader project-path-comp :initform nil)
    (button-comps :initform nil :accessor button-comps)))
 
 (defun make-session-sidebar-component (parent)
-  (let ((container (clog:create-child parent "<div class=\"session-sidebar\"><h3>Sessions</h3></div>"))
-        (new-btn nil))
+  (let ((container (clog:create-child parent "<div class=\"session-sidebar\"></div>"))
+        (new-btn nil)
+        (project-path-comp nil))
+    ;; Create project path input section at top of sidebar
+    (setf project-path-comp (make-project-path-input-component container))
+    ;; Add sessions heading
+    (clog:create-child container "<h3>Sessions</h3>")
+    ;; Create new session button
     (setf new-btn (clog:create-child container
                                      "<button class=\"new-session-button\">+ New Session</button>"
                                      :clog-type 'clog:clog-button))
     (make-instance 'session-sidebar-component
                    :container container
-                   :new-btn new-btn)))
+                   :new-btn new-btn
+                   :project-path-comp project-path-comp)))
 
 (defmethod refresh-buttons ((sidebar session-sidebar-component) sessions current-session-id switch-handler)
   (dolist (comp (button-comps sidebar))

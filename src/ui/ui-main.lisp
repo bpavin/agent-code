@@ -37,11 +37,31 @@
 
     ;; Create sidebar and chat components
     (let* ((sidebar (ui-components:make-session-sidebar-component app-container))
+           (project-path-comp (ui-components:project-path-comp sidebar))
            (chat (ui-components:make-chat-component app-container))
            (app (make-instance 'ui-components:app-component
                                :body body
                                :sidebar sidebar
                                :chat chat)))
+
+      ;; Project path set button handler
+      (ui-components:set-project-path-handler
+       project-path-comp
+       (lambda (obj)
+         (declare (ignore obj))
+         (let ((path (ui-components:get-project-path project-path-comp)))
+           (when (string/= path "")
+             (handler-case
+                 (progn
+                   (init :project-path path)
+                   (ui-components:update-project-path-display project-path-comp path)
+                   (ui-components:add-message-bubble chat
+                                                     (format nil "Project path set to: ~A" path)
+                                                     :system))
+               (error (e)
+                 (ui-components:add-message-bubble chat
+                                                   (format nil "Error setting project path: ~A" e)
+                                                   :system)))))))
 
       ;; New session button handler
       (ui-components:set-new-btn-handler
@@ -196,9 +216,9 @@
       (let ((new-id (ui-session:create-new-session body :name "Main Session")))
         (ui-session:set-current-session-id body new-id)
         (ui-components:refresh-buttons (ui-components:sidebar app)
-                         (ui-session:get-sessions body)
-                         (ui-session:get-current-session-id body)
-                         (lambda (sid) (switch-to-session sid)))))
+                                       (ui-session:get-sessions body)
+                                       (ui-session:get-current-session-id body)
+                                       (lambda (sid) (switch-to-session sid)))))
 
     (let ((current-session (ui-session:get-session-by-id body (ui-session:get-current-session-id body))))
       (ui-components:clear-chat-input chat)
@@ -209,21 +229,26 @@
       (bt:make-thread
        (lambda ()
          (handler-case
-              (progn
-                (unless *ctx*
-                  (init))
-                (let ((session-ctx (getf current-session :ctx)))
-                  (unless session-ctx
-                    (setf session-ctx *ctx*)
-                    (setf (getf current-session :ctx) *ctx*)))
+             (progn
+               (unless *ctx*
+                 (let* ((sidebar (ui-components:sidebar app))
+                        (project-path-comp (ui-components:project-path-comp sidebar))
+                        (project-path (ui-components:get-project-path project-path-comp)))
+                   (if (and project-path (string/= project-path ""))
+                       (init :project-path project-path)
+                       (init))))
+               (let ((session-ctx (getf current-session :ctx)))
+                 (unless session-ctx
+                   (setf session-ctx *ctx*)
+                   (setf (getf current-session :ctx) *ctx*)))
 
-                (let ((session-ctx (getf current-session :ctx)))
-                  (handler-bind ((conditions:llm-condition
+               (let ((session-ctx (getf current-session :ctx)))
+                 (handler-bind ((conditions:llm-condition
                                   (lambda (condition)
                                     (handle-llm-condition condition chat current-session))))
-                    (let ((response (ask text :ctx session-ctx)))
-                      (ui-components:hide-typing chat)
-                      (ui-components:enable-chat-input chat)))))
+                   (let ((response (ask text :ctx session-ctx)))
+                     (ui-components:hide-typing chat)
+                     (ui-components:enable-chat-input chat)))))
            (error (e)
              (ui-components:hide-typing chat)
              (add-message-and-save chat (format nil "Error: ~A" e) :system)

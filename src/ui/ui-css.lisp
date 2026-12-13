@@ -349,9 +349,79 @@ body {
 .send-button:hover {
   background: #74c7ec;
 }
-
 .send-button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+/* ── Project Path Input ────────────────────────── */
+
+.project-path-section {
+  padding: 8px;
+  border-bottom: 1px solid #313244;
+  margin-bottom: 4px;
+}
+
+.project-path-label {
+  color: #a6adc8;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  padding: 4px 0;
+  margin-bottom: 4px;
+}
+
+.project-path-input-row {
+  display: flex;
+  gap: 4px;
+}
+
+.project-path-input {
+  flex: 1;
+  padding: 6px 8px;
+  border: 1px solid #45475a;
+  border-radius: 4px;
+  background: #313244;
+  color: #cdd6f4;
+  font-size: 12px;
+  font-family: inherit;
+  outline: none;
+  transition: border-color 0.2s;
+  min-width: 0;
+}
+
+.project-path-input:focus {
+  border-color: #89b4fa;
+}
+
+.project-path-input::placeholder {
+  color: #6c7086;
+}
+
+.project-path-set-btn {
+  padding: 6px 10px;
+  background: #a6e3a1;
+  color: #1e1e2e;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 600;
+  transition: background 0.2s;
+  white-space: nowrap;
+}
+
+.project-path-set-btn:hover {
+  background: #94e2d5;
+}
+
+.project-path-current {
+  color: #6c7086;
+  font-size: 10px;
+  padding: 4px 0;
+  word-break: break-all;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 ")
