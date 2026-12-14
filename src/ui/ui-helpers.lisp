@@ -26,10 +26,11 @@
     ((typep c 'conditions:llm-response-raw)
      (let ((total (ignore-errors (slot-value c 'conditions::total-tokens)))
            (in (ignore-errors (slot-value c 'conditions::input-tokens)))
-           (out (ignore-errors (slot-value c 'conditions::output-tokens))))
-       (format nil "◀ Response~@[ (total:~A in:~A out:~A)~]"
-               total in out)))
-    ((typep c 'conditions:tool-call)
+           (out (ignore-errors (slot-value c 'conditions::output-tokens)))
+           (cost (ignore-errors (slot-value c 'conditions::cost))))
+       (format nil "◀ Response~@[ (total:~A in:~A out:~A cost:~A)~]"
+               total in out cost)))
+    ((typep c 'tool-call)
      (format nil "⚡ Tool: ~A<details class=\"condition-details\" open><summary>⤷args</summary><div class=\"condition-details-content\">~A</div></details>"
              (ignore-errors (slot-value c 'conditions::name))
              (escape-html (ignore-errors (slot-value c 'conditions::args)))))
