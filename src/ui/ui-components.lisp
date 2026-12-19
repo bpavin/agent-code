@@ -32,6 +32,7 @@
    #:set-session-name-display
    #:add-message-bubble
    #:clear-messages
+   #:set-instant-scroll
    #:show-typing
    #:hide-typing
    #:disable-input
@@ -196,7 +197,7 @@
 (defmethod set-session-name-display ((chat chat-component) name)
   (setf (clog:text (session-name-display chat)) (or name "No session")))
 
-(defmethod add-message-bubble ((chat chat-component) text type &key request-id)
+(defmethod add-message-bubble ((chat chat-component) text type &key request-id (scroll t))
   (let* ((class (ecase type
                   (:user "message user")
                   (:agent "message agent")
@@ -210,12 +211,21 @@
     (setf (clog:inner-html msg-pre) text)
     (when request-id
       (setf (clog:attribute msg-pre "data-request-id") request-id))
-    (setf (clog:scroll-top (message-area chat))
-          (clog:scroll-height (message-area chat)))
+    (when scroll
+      (setf (clog:scroll-top (message-area chat))
+            (clog:scroll-height (message-area chat))))
     msg-div))
+
+(defmethod set-instant-scroll ((chat chat-component) enabled)
+  "Enable or disable instant (non-animated) scrolling on the message area."
+  (setf (clog:css-class-name (message-area chat))
+        (if enabled
+            "message-area instant-scroll"
+            "message-area")))
 
 (defmethod clear-messages ((chat chat-component))
   (clog:destroy-children (message-area chat)))
+
 
 (defmethod show-typing ((chat chat-component))
   (setf (clog:css-class-name (typing-indicator chat)) "typing-indicator visible"))

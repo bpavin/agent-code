@@ -136,6 +136,11 @@ body {
   scroll-behavior: smooth;
 }
 
+.message-area.instant-scroll {
+  scroll-behavior: auto;
+}
+
+
 .message-area::-webkit-scrollbar {
   width: 8px;
 }
@@ -207,6 +212,13 @@ body {
 .message.condition:hover {
   background: rgba(69, 71, 90, 0.3);
 }
+
+/* Lazy history loading: older messages stay in the DOM but are hidden */
+
+.message-hidden {
+  display: none;
+}
+
 
 /* ── Fork Button ───────────────────────────────── */
 

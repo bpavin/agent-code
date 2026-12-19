@@ -82,6 +82,12 @@
          (declare (ignore obj))
          (send-message-handler app)))
 
+      ;; Scroll handler: load older messages when scrolling to the top
+      (clog:set-on-event (ui-components:message-area chat) "scroll"
+                          (lambda (obj)
+                            (declare (ignore obj))
+                            (maybe-load-older-messages body chat)))
+
       (setf *app* app)
       app)))
 
@@ -113,29 +119,85 @@
       ;; Clear message area
       (ui-components:clear-messages chat)
 
-      (repopulate-message-history session chat))
+      (repopulate-message-history body session chat))
 
       ;; Re-enable input
       (ui-components:enable-chat-input chat)))
 
-(defun repopulate-message-history (session chat)
-  (let ((messages (reverse (getf session :messages))))
-        (if messages
-            (dolist (msg messages)
-              (let ((msg-type (getf msg :type))
-                    (msg-html (getf msg :html))
-                    (req-id (getf msg :request-id)))
-                (if (eq msg-type :condition)
-                    ;; For conditions, add bubble and recreate fork button with click handler
-                    (ui-components:add-message-bubble chat msg-html :condition :request-id req-id)
-                    ;; For user/agent/system, just add the bubble
-                    (let ((bubble (ui-components:add-message-bubble chat msg-html msg-type :request-id req-id)))
-                      (create-fork-button bubble msg-type req-id)))))
-            ;; No messages yet — show welcome message
-            (ui-components:add-message-bubble chat
-                          (format nil "Session: ~A (use the input below to start chatting)"
-                                  (getf session :name))
-                          :system))))
+(defun render-messages (chat messages)
+  "Render a chronological list of message plists into the chat message area.
+Each message is rendered without scrolling; fork buttons are attached for
+non-:condition message types."
+  (dolist (msg messages)
+    (let ((msg-type (getf msg :type))
+          (msg-html (getf msg :html))
+          (req-id (getf msg :request-id)))
+      (if (eq msg-type :condition)
+          ;; For conditions, add bubble and recreate fork button with click handler
+          (ui-components:add-message-bubble chat msg-html :condition
+                                            :request-id req-id :scroll nil)
+          ;; For user/agent/system, just add the bubble
+          (let ((bubble (ui-components:add-message-bubble chat msg-html msg-type
+                                                          :request-id req-id :scroll nil)))
+            (create-fork-button bubble msg-type req-id))))))
+
+(defun repopulate-message-history (body session chat)
+  "Show the newest 10 messages of the session and remember how many are visible.
+Older messages are loaded on demand when the user scrolls to the top."
+  (let* ((messages (reverse (getf session :messages)))
+         (total (length messages))
+         (visible (min 10 total)))
+    (ui-session:set-history-visible-count body visible)
+    (if (> total 0)
+        ;; Only the newest `visible` messages, in chronological order
+        (render-messages chat (last messages visible))
+        ;; No messages yet — show welcome message
+        (ui-components:add-message-bubble chat
+                                          (format nil "Session: ~A (use the input below to start chatting)"
+                                                  (getf session :name))
+                                          :system
+                                          :scroll nil))
+    ;; Jump to the bottom without animating
+    (ui-components:set-instant-scroll chat t)
+    (setf (clog:scroll-top (ui-components:message-area chat))
+          (clog:scroll-height (ui-components:message-area chat)))
+    (ui-components:set-instant-scroll chat nil)))
+
+(defun maybe-load-older-messages (body chat)
+  "Load 10 more older messages when the user scrolls to the top of the message area.
+Preserves the visual scroll position so the content does not jump."
+  (let* ((session-id (ui-session:get-current-session-id body))
+         (session (and session-id (ui-session:get-session-by-id body session-id)))
+         (area (ui-components:message-area chat)))
+    ;; Nothing to do without a session, while already loading, or when all
+    ;; messages are already visible.
+    (when (null session)
+      (return-from maybe-load-older-messages nil))
+    (when (ui-session:get-history-loading body)
+      (return-from maybe-load-older-messages nil))
+    (let* ((messages (reverse (getf session :messages)))
+           (total (length messages))
+           (visible (ui-session:get-history-visible-count body)))
+      (when (or (<= total visible)
+                (>= (clog:scroll-top area) 40))
+        (return-from maybe-load-older-messages nil))
+      (ui-session:set-history-loading body t)
+      (unwind-protect
+           (let* ((new-visible (min total (+ visible 10)))
+                  (old-height (clog:scroll-height area))
+                  (old-top (clog:scroll-top area)))
+             (ui-session:set-history-visible-count body new-visible)
+             (ui-components:clear-messages chat)
+             (render-messages chat (last messages new-visible))
+             ;; Restore the scroll position relative to the newly added content
+             (let ((new-height (clog:scroll-height area)))
+               (ui-components:set-instant-scroll chat t)
+               (setf (clog:scroll-top area)
+                     (+ old-top (- new-height old-height)))
+               (ui-components:set-instant-scroll chat nil)))
+        (ui-session:set-history-loading body nil)))))
+
+
 
 ;; ─── Fork Handling ───────────────────────────────────────────────────────────
 

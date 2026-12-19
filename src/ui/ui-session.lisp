@@ -13,6 +13,14 @@
    #:set-next-session-id
    #:get-message-request-ids
    #:set-message-request-ids
+   #:get-history-visible-count
+   #:set-history-visible-count
+   #:get-history-loading
+   #:set-history-loading
+   #:get-hidden-messages
+   #:set-hidden-messages
+   #:get-scroll-restoring
+   #:set-scroll-restoring
    #:generate-session-id
    #:create-new-session
    #:get-session-by-id
@@ -29,7 +37,12 @@
   (setf (clog:connection-data-item clog-obj "sessions") nil)
   (setf (clog:connection-data-item clog-obj "current-session-id") nil)
   (setf (clog:connection-data-item clog-obj "next-session-id") 0)
-  (setf (clog:connection-data-item clog-obj "message-request-ids") (make-hash-table :test 'eq)))
+  (setf (clog:connection-data-item clog-obj "message-request-ids") (make-hash-table :test 'eq))
+  (setf (clog:connection-data-item clog-obj "history-visible-count") 0)
+  (setf (clog:connection-data-item clog-obj "history-loading") nil)
+  (setf (clog:connection-data-item clog-obj "hidden-messages") nil)
+  (setf (clog:connection-data-item clog-obj "scroll-restoring") nil))
+
 
 (defun get-sessions (clog-obj)
   (clog:connection-data-item clog-obj "sessions"))
@@ -54,6 +67,27 @@
 
 (defun set-message-request-ids (clog-obj ht)
   (setf (clog:connection-data-item clog-obj "message-request-ids") ht))
+
+(defun get-history-visible-count (clog-obj)
+  (clog:connection-data-item clog-obj "history-visible-count"))
+
+(defun set-history-visible-count (clog-obj n)
+  (setf (clog:connection-data-item clog-obj "history-visible-count") n))
+
+(defun get-history-loading (clog-obj)
+  (clog:connection-data-item clog-obj "history-loading"))
+
+(defun set-history-loading (clog-obj loading)
+  (setf (clog:connection-data-item clog-obj "history-loading") loading))
+
+(defun get-hidden-messages (clog-obj)
+  "The list of message bubble divs that are currently hidden in the message area.
+The list is in chronological order, so the LAST element is the next bubble to
+be revealed when the user scrolls to the top."
+  (clog:connection-data-item clog-obj "hidden-messages"))
+
+(defun set-hidden-messages (clog-obj bubbles)
+  (setf (clog:connection-data-item clog-obj "hidden-messages") bubbles))
 
 ;; ─── Session Operations ──────────────────────────────────────────────────────
 
