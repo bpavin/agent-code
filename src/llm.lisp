@@ -35,7 +35,7 @@
 
 (defclass-std:defclass/std llm ()
   ((host :std "http://localhost:11434")
-   (model :std "gemma4:e2b")
+   (model :std "gemma4:12b")
    (weaker-model :std nil
                  :documentation "Weaker model that can be used for a little less important tasks.")
    (api-key :std nil)
