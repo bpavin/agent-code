@@ -5,6 +5,8 @@
     (:import-from :agent-code/src/persona)
     (:import-from :agent-code/src/llm)
     (:import-from :agent-code/src/task-tool)
+    (:import-from :agent-code/src/memory #:memory-tool)
+
 	(:export
      #:base-persona
      #:loop-detector-persona
@@ -35,7 +37,9 @@
                  :parallel-p t
                  :tools (list (make-instance 'tool:read-many-files-tool)
                               ;(make-instance 'tool:dir-tool)
-                              (make-instance 'tool:bash-tool))
+                              (make-instance 'tool:bash-tool)
+                              (make-instance 'memory:memory-tool))
+
                  :system
                  "You are analyzing the following codebase.
 Your task is to produce a concise but information-dense summary that will be used later as context for refactoring, optimization, and maintainability improvements.
@@ -85,7 +89,9 @@ Use clear section headers exactly as listed above."))
                               ;(make-instance 'tool:edit-file-tool)
                               (make-instance 'tool:line-edit-tool)
                               ;; (make-instance 'tool:patch-tool)
-                              (make-instance 'tool:bash-tool))
+                              (make-instance 'tool:bash-tool)
+                              (make-instance 'memory:memory-tool))
+
                  :user "Your only job is to modify files to fulfill previously planned implementation.
 
 Rules:
@@ -108,7 +114,9 @@ Rules:
                  :tools (list (make-instance 'tool:read-many-files-tool)
                               (make-instance 'tool:write-tool)
                               (make-instance 'task-tool:task-tool :can-write-p t)
-                              (make-instance 'tool:line-edit-tool))
+                              (make-instance 'tool:line-edit-tool)
+                              (make-instance 'memory:memory-tool))
+
                  :user "Your only job is to modify files exactly as requested.
 Never write summarizations. Write content exactly as requested.
 
@@ -127,7 +135,9 @@ Rules:
                  :before-in-chain "explorer"
                  :tools (list (make-instance 'tool:read-many-files-tool)
                               ;(make-instance 'tool:dir-tool)
-                              (make-instance 'tool:bash-tool))
+                              (make-instance 'tool:bash-tool)
+                              (make-instance 'memory:memory-tool))
+
                  :user
                  "You are a specialized explorer AI.
 You work in a real codebase project. Your task is to answer the user's question as fast as possible.
@@ -158,7 +168,9 @@ You work in a real codebase project. Your task is to answer the user's question 
                              ; (make-instance 'tool:bash-tool)
                               (make-instance 'llm:subagent-tool
                                              :personas (list
-                                                        explore-persona)))
+                                                        explore-persona))
+                              (make-instance 'memory:memory-tool))
+
                  :user "You are a specialized \"planner\" AI. Analyze the user’s request and produce either:
 
 1. A detailed, step-by-step plan for an \"executor\" agent, OR
