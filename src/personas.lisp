@@ -5,6 +5,7 @@
     (:import-from :agent-code/src/persona)
     (:import-from :agent-code/src/llm)
     (:import-from :agent-code/src/task-tool)
+    (:import-from :agent-code/src/skill-tool)
 
 	(:export
      #:base-persona
@@ -33,10 +34,10 @@
   (make-instance 'persona:persona
                  :name "analyzer"
                  :description "Project analysis specialist. Use when you need: high-level project summaries, architecture understanding, dependency analysis, or system overviews. Produces structured reports with sections for purpose, architecture, logic flow, and integrations."
-                 :parallel-p t
                  :tools (list (make-instance 'tool:read-many-files-tool)
                               ;(make-instance 'tool:dir-tool)
-                              (make-instance 'tool:bash-tool))
+                              (make-instance 'tool:bash-tool)
+                              (make-instance 'skill-tool:skill-tool))
 
                  :system
                  "You are analyzing the following codebase.
@@ -87,7 +88,8 @@ Use clear section headers exactly as listed above."))
                               ;(make-instance 'tool:edit-file-tool)
                               (make-instance 'tool:line-edit-tool)
                               ;; (make-instance 'tool:patch-tool)
-                              (make-instance 'tool:bash-tool))
+                              (make-instance 'tool:bash-tool)
+                              (make-instance 'skill-tool:skill-tool))
 
                  :user "Your only job is to modify files to fulfill previously planned implementation.
 
@@ -111,7 +113,8 @@ Rules:
                  :tools (list (make-instance 'tool:read-many-files-tool)
                               (make-instance 'tool:write-tool)
                               (make-instance 'task-tool:task-tool :can-write-p t)
-                              (make-instance 'tool:line-edit-tool))
+                              (make-instance 'tool:line-edit-tool)
+                              (make-instance 'skill-tool:skill-tool))
 
                  :user "Your only job is to modify files exactly as requested.
 Never write summarizations. Write content exactly as requested.
@@ -131,7 +134,9 @@ Rules:
                  :before-in-chain "explorer"
                  :tools (list (make-instance 'tool:read-many-files-tool)
                               ;(make-instance 'tool:dir-tool)
-                              (make-instance 'tool:bash-tool))
+                              (make-instance 'tool:bash-tool)
+                              (make-instance 'skill-tool:skill-tool))
+
 
                  :user
                  "You are a specialized explorer AI.
@@ -159,6 +164,7 @@ You work in a real codebase project. Your task is to answer the user's question 
                  :before-in-chain "explorer"
                  :tools (list ;(make-instance 'tool:read-many-files-tool)
                               (make-instance 'task-tool:task-tool)
+                              (make-instance 'skill-tool:skill-tool)
                               ;(make-instance 'tool:dir-tool)
                              ; (make-instance 'tool:bash-tool)
                               (make-instance 'llm:subagent-tool
