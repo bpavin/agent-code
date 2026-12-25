@@ -75,6 +75,9 @@ Files are prepended with line numbers separated from file content with character
   (if (null args)
       (error "No file specified for reading."))
   (let ((paths (aget args :paths)))
+    (if (or (null paths) (string-equal "" paths))
+        (error "Argument 'paths' is blank. Specify paths of files to read."))
+
     (if (stringp paths)
         (setf paths (cl-json:decode-json-from-string paths)))
 
