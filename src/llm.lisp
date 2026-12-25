@@ -400,6 +400,11 @@ These are tool descriptions:~%~%~A"
                       (llm-response:arguments llm-response)))
                  (error (e)
                    (log:warn "Tool call failed: [tool=~A, msg=~A]" (llm-response:name llm-response) e)
+                   (signal 'conditions:tool-response
+                           :text "Tool call failed"
+                           :name (llm-response:name llm-response) :args (llm-response:arguments llm-response)
+                           :result (format nil "~A" e)
+                           :request-id tool-request-id)
                    (setf result (format nil "~A" e)
                          success "incomplete")))
 

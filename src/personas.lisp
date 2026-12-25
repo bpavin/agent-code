@@ -5,7 +5,6 @@
     (:import-from :agent-code/src/persona)
     (:import-from :agent-code/src/llm)
     (:import-from :agent-code/src/task-tool)
-    (:import-from :agent-code/src/memory #:memory-tool)
 
 	(:export
      #:base-persona
@@ -37,8 +36,7 @@
                  :parallel-p t
                  :tools (list (make-instance 'tool:read-many-files-tool)
                               ;(make-instance 'tool:dir-tool)
-                              (make-instance 'tool:bash-tool)
-                              (make-instance 'memory:memory-tool))
+                              (make-instance 'tool:bash-tool))
 
                  :system
                  "You are analyzing the following codebase.
@@ -89,8 +87,7 @@ Use clear section headers exactly as listed above."))
                               ;(make-instance 'tool:edit-file-tool)
                               (make-instance 'tool:line-edit-tool)
                               ;; (make-instance 'tool:patch-tool)
-                              (make-instance 'tool:bash-tool)
-                              (make-instance 'memory:memory-tool))
+                              (make-instance 'tool:bash-tool))
 
                  :user "Your only job is to modify files to fulfill previously planned implementation.
 
@@ -114,8 +111,7 @@ Rules:
                  :tools (list (make-instance 'tool:read-many-files-tool)
                               (make-instance 'tool:write-tool)
                               (make-instance 'task-tool:task-tool :can-write-p t)
-                              (make-instance 'tool:line-edit-tool)
-                              (make-instance 'memory:memory-tool))
+                              (make-instance 'tool:line-edit-tool))
 
                  :user "Your only job is to modify files exactly as requested.
 Never write summarizations. Write content exactly as requested.
@@ -135,8 +131,7 @@ Rules:
                  :before-in-chain "explorer"
                  :tools (list (make-instance 'tool:read-many-files-tool)
                               ;(make-instance 'tool:dir-tool)
-                              (make-instance 'tool:bash-tool)
-                              (make-instance 'memory:memory-tool))
+                              (make-instance 'tool:bash-tool))
 
                  :user
                  "You are a specialized explorer AI.
@@ -168,8 +163,7 @@ You work in a real codebase project. Your task is to answer the user's question 
                              ; (make-instance 'tool:bash-tool)
                               (make-instance 'llm:subagent-tool
                                              :personas (list
-                                                        explore-persona))
-                              (make-instance 'memory:memory-tool))
+                                                        explore-persona)))
 
                  :user "You are a specialized \"planner\" AI. Analyze the user’s request and produce either:
 
